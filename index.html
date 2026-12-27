@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>David's counter</title>
+<meta name="description" content="Food log with calories, macros, vitamins and minerals">
+<meta name="theme-color" content="#45204F">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="update" class="banner" hidden><span>A new version is ready.</span><button data-a="applyUpdate">Update now</button></div>
+<main id="page"></main>
+<nav id="nav" aria-label="Main"></nav>
+<div id="layers"></div>
+<div id="toast" role="status" hidden></div>
+<input type="file" id="cam" accept="image/*" hidden>
+<input type="file" id="restore" accept=".json,application/json" hidden>
+<script src="core.js"></script>
+<script src="foods.js"></script>
+<script src="local.js"></script>
+<script src="look.js"></script>
+<script src="online.js"></script>
+<script src="recipes.js"></script>
+<script src="planner.js"></script>
+<script src="diet.js"></script>
+<script src="mealdb.js"></script>
+<script src="personal.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
