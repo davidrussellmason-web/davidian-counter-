@@ -121,10 +121,11 @@ const gear = () => `<button class="ic" data-a="tab" data-t="settings" aria-label
 const head = (h, sub) => `<header class="hero slim"><div class="row sp"><div><h1>${h}</h1><span class="small">${sub}</span></div>${tab === 'settings' ? '' : gear()}</div></header>`;
 
 function vFoods() {
-  const f = byName(S.foods), m = byName(S.meals);
+  const f = byName(S.foods), m = byName(S.meals), g = usedFoods().general;
   return `${head('My foods', 'Products and meals you have saved')}<div class="tools"><button data-a="newPhoto">${ic('cam')}Photo of label</button><button data-a="newFood">${ic('pen')}Type it in</button><button data-a="newMeal">${ic('foods')}New meal</button></div>
   <section class="stack"><h2>Meals and recipes</h2>${m.length ? `<div class="card list" style="padding:4px 14px">${m.map(x => mealRow(x, 'editMeal')).join('')}</div>` : `<p class="mute">Group foods you often eat together, then log them in one go.</p>`}</section>
-  <section class="stack"><h2>Products</h2>${f.length ? `<div class="shelf">${f.map(x => `<button data-a="editFood" data-id="${esc(x.id)}"><span class="pic">${picOf(x) ? `<img src="${esc(picOf(x))}" alt="" loading="lazy" data-e="${icon(x.name)}">` : icon(x.name)}</span><span class="cap"><b>${esc(x.name)}</b><span class="small">${x.brand ? esc(x.brand) + ', ' : ''}${Math.round(x.n.kcal)} kcal per 100&nbsp;${x.per}</span></span></button>`).join('')}</div>` : `<p class="mute">Products you scan, photograph or find online are saved here, so they work offline next time.</p>`}</section>`;
+  <section class="stack"><h2>Products</h2>${f.length ? `<div class="shelf">${f.map(x => `<button data-a="editFood" data-id="${esc(x.id)}"><span class="pic">${picOf(x) ? `<img src="${esc(picOf(x))}" alt="" loading="lazy" data-e="${icon(x.name)}">` : icon(x.name)}</span><span class="cap"><b>${esc(x.name)}</b><span class="small">${x.brand ? esc(x.brand) + ', ' : ''}${Math.round(x.n.kcal)} kcal per 100&nbsp;${x.per}</span></span></button>`).join('')}</div>` : `<p class="mute">Log a product once, from a search, a barcode or a label photo, and it is saved here with all its nutrition values. It then comes up first when you search, even offline.</p>`}</section>
+  ${g.length ? `<section class="stack"><h2>General foods you've logged</h2><div class="card list" style="padding:4px 14px">${g.slice(0, 20).map(x => foodRow(x, 'logFood')).join('')}</div></section>` : ''}`;
 }
 
 // ---------- History ----------
@@ -195,7 +196,9 @@ function onlineView(l) {
   if (!navigator.onLine) return `<p class="small">You're offline, so this shows saved and built-in foods.</p>`;
   const o = l.on?.q === q ? l.on : null;
   if (!o) return `<button class="web" data-a="online">${ic('globe')}Search online for “${esc(q)}”</button>`;
-  const list = sec('Online products', o.list.map(f => foodRow(f)));
+  const all = groupProducts(o.list), groups = all.filter(g => !g.some(f => S.foods[f.id])), shown = l.all === q ? groups : groups.slice(0, 8);
+  const list = sec('Online products', shown.flatMap(g => { const open = l.open?.has(g[0].id), n = g.length-1; return [n ? foodRow(g[0]).replace('<button class="item"', '<div class="item grp"><button class="row grow"') + `<button class="pill" data-a="similar" data-id="${esc(g[0].id)}" aria-expanded="${!!open}" aria-label="${open ? 'Hide' : 'Show'} ${n} similar">${open ? 'Hide' : '+' + n}</button></div>` : foodRow(g[0]), ...(open ? g.slice(1).map(f => foodRow(f).replace('class="item"', 'class="item sub"')) : [])]; }))
+    + (shown.length < groups.length ? `<button class="btn alt wide" data-a="allOnline">Show ${groups.length-shown.length} more</button>` : '') + (all.length > groups.length ? '<p class="small">Products you already saved are at the top.</p>' : '');
   if (o.state === 'busy') return list + `<p class="mute" role="status">Searching online…</p>`;
   if (o.state === 'fail') return `<p class="note">The online database didn't answer. Built-in foods still work.</p><button class="web" data-a="online">${ic('globe')}Try again</button>`;
   const again = o.list.partial ? `<p class="small">Part of the online database was busy, so some products may be missing.</p><button class="web" data-a="online">${ic('globe')}Search again</button>` : '';
@@ -203,6 +206,11 @@ function onlineView(l) {
   return list || `<p class="note">No online product with nutrition values matches “${esc(q)}”. Try the brand name, scan the barcode, or take a photo of the label.</p>`;
 }
 const sec = (h, rows) => rows.length ? `<section><h3>${h}</h3><div class="card list" style="padding:4px 14px;margin-top:8px">${rows.join('')}</div></section>` : '';
+// Everything you have logged before, so it comes up first next time.
+function usedFoods() {
+  const count = {}; for (const e of Object.values(S.log)) if (e.foodId) count[e.foodId] = (count[e.foodId] || 0) + 1;
+  return {count, general:Object.keys(count).filter(id => id[0] === 'u' && !S.foods[id]).map(foodById).filter(f => f?.builtin).sort((a, b) => count[b.id]-count[a.id])};
+}
 function searchView(q, withMeals) {
   if (!q.trim()) {
     const seen = new Set(), rec = [];
@@ -210,8 +218,8 @@ function searchView(q, withMeals) {
     const mine = byName(S.foods).filter(f => !seen.has(f.id));
     return (withMeals ? sec('Meals', byName(S.meals).map(m => mealRow(m, 'pickMeal'))) : '') + sec('Recent', rec.map(f => foodRow(f))) + sec('My products', mine.map(f => foodRow(f))) || '<p class="mute">Search for general foods like tomato, eggs or pap. For a branded product, take a photo of its label.</p>';
   }
-  const meals = withMeals ? match(Object.values(S.meals), q, 5) : [], mine = match(Object.values(S.foods), q, 10), com = match(USDA, q, 15), rest = q.trim().length > 2 ? match(more(), q, 12) : [];
-  return sec('Meals', meals.map(m => mealRow(m, 'pickMeal'))) + sec('My products', mine.map(f => foodRow(f))) + sec('General foods', com.map(f => foodRow(f))) + sec('More foods (US names)', rest.map(f => foodRow(f)))
+  const used = usedFoods(), meals = withMeals ? match(Object.values(S.meals), q, 5) : [], mine = match([...Object.values(S.foods), ...used.general], q, 12).sort((a, b) => (used.count[b.id] || 0) - (used.count[a.id] || 0)), got = new Set(mine.map(f => f.id)), com = match(USDA, q, 15).filter(f => !got.has(f.id)), rest = q.trim().length > 2 ? match(more(), q, 12).filter(f => !got.has(f.id)) : [];
+  return sec('Meals', meals.map(m => mealRow(m, 'pickMeal'))) + sec('Your foods', mine.map(f => foodRow(f))) + sec('General foods', com.map(f => foodRow(f))) + sec('More foods (US names)', rest.map(f => foodRow(f)))
     || `<p class="mute">“${esc(q)}” isn't in your saved or built-in foods.</p>`;
 }
 
@@ -249,7 +257,7 @@ function editor(food, opts = {}) {
   if (opts.barcode) d.barcode = opts.barcode;
   return {kind:'editor', title: food ? 'Edit product' : 'New product', d, opts, note:'',
     view() {
-      const row = k => `<label for="n-${k}" class="${/^of/.test(NUT[k].name) ? 'in' : ''}">${NUT[k].name}</label><div class="uin"><input type="text" inputmode="decimal" id="n-${k}" data-n="${k}" value="${esc(d.v[k])}"><span>${k === 'kcal' ? d.eu : NUT[k].unit}</span></div>`;
+      const row = k => `<label for="n-${k}" class="${/^of/.test(NUT[k].name) ? 'in' : ''}">${NUT[k].name}</label><div class="uin"><input type="text" inputmode="decimal" id="n-${k}" data-n="${k}" ${this.scan?.unsure?.includes(k) ? 'class="ck"' : ''} value="${esc(d.v[k])}"><span>${k === 'kcal' ? d.eu : NUT[k].unit}</span></div>`;
       return `<div class="row" style="gap:16px">${tile(d, 'xl')}<button class="btn alt grow" data-a="pic">${picOf(d) ? 'Change product picture' : 'Add a product picture'}</button></div><button class="btn ${d.photo ? 'alt' : ''} wide" data-a="photo">${ic('cam')}${d.photo ? 'Take another photo' : 'Take a photo of the label'}</button>${this.note}
       ${d.photo ? `<details ${this.scan ? 'open' : ''}><summary>Label photo</summary><img src="${d.photo}" alt="Label photo" style="width:100%;border-radius:14px"></details>` : ''}
       <label class="f">Name<input type="text" id="e-name" value="${esc(d.name)}" placeholder="For example, strawberry yoghurt"></label><div class="two"><label class="f">Brand (optional)<input type="text" id="e-brand" value="${esc(d.brand)}"></label><label class="f">Barcode (optional)<input type="text" inputmode="numeric" id="e-barcode" value="${esc(d.barcode)}"></label></div>
@@ -263,7 +271,7 @@ function editor(food, opts = {}) {
     after() {
       const q = s => $(s, this.el); for (const k of ['name','brand','barcode']) q('#e-'+k).oninput = e => d[k] = e.target.value;
       q('#e-serving').oninput = e => d.serving = num(e.target.value); q('#e-per').onchange = e => { d.per = e.target.value; redraw(); };
-      this.el.querySelectorAll('[data-n]').forEach(i => i.oninput = () => { d.v[i.dataset.n] = i.value; this.check(); });
+      this.el.querySelectorAll('[data-n]').forEach(i => i.oninput = () => { d.v[i.dataset.n] = i.value; i.classList.remove('ck'); if (this.scan?.unsure) this.scan.unsure = this.scan.unsure.filter(k => k !== i.dataset.n); this.check(); });
       this.el.querySelectorAll('[data-ml]').forEach(i => i.oninput = () => d.measures[i.dataset.ml][0] = i.value); this.el.querySelectorAll('[data-mg]').forEach(i => i.oninput = () => d.measures[i.dataset.mg][1] = i.value); this.check(); },
     raw() { const n = {}; for (const k of KEYS) n[k] = num(d.v[k]); if (n.kcal != null && d.eu === 'kJ') n.kcal /= KJ; return n; },
     problem() {
@@ -342,14 +350,14 @@ async function readLabel(canvas, onp) {
   await script('vendor/tesseract.min.js');
   const at = f => new URL('vendor/'+f, location).href; let pass = 0;
   const w = await Tesseract.createWorker('eng', 1, {workerPath:at('worker.min.js'), corePath:at('tesseract-core-simd-lstm.wasm.js'), langPath:at('').replace(/\/$/, ''), workerBlobURL:false, gzip:true, logger:m => m.status === 'recognizing text' && onp(m.progress, pass)});
-  let best = null;
+  let best = null; const reads = [];
   try {
-    // Most labels are fine first time. If the numbers don't agree, look again in a different way and keep the best result.
-    for (const [width, mode] of [[2000,'6'],[1500,'6'],[2600,'4']]) {
+    // Most labels are fine first time. If anything is missing or doubtful, look again in a different way and combine the readings.
+    for (const [width, mode] of [[2000,'6'],[1500,'6'],[1200,'6'],[2600,'4']]) {
       await w.setParameters({tessedit_pageseg_mode:mode, preserve_interword_spaces:'1'}); pass++;
-      const p = repairLabel(parseLabel((await w.recognize(prep(canvas, width))).data.text)), c = energyCheck(pickColumn(p, p.col));
-      p.score = p.found + (c ? c.ok ? 6 : 1 : 0) - p.cost*.7; if (!best || p.score > best.score) best = p;
-      if (c?.ok && p.cost <= 2.5) break;
+      reads.push(parseLabel((await w.recognize(prep(canvas, width))).data.text));
+      for (const raw of reads.length > 1 ? [reads.at(-1), mergeReads(reads)] : reads) { const p = repairLabel(raw), c = energyCheck(pickColumn(p, p.col)); p.score = p.found*3 + (c ? c.ok ? 6 : 1 : 0) - p.cost*.7 - p.unsure.length*.5; p.good = c?.ok && !p.unsure.length && p.cost <= 2.5; if (!best || p.score >= best.score) best = p; }
+      if (best.good) break;
     }
   } finally { w.terminate(); }
   return best;
@@ -406,6 +414,8 @@ const A = {
   goDay: d => { day = d.d; tab = 'today'; render(); scrollTo(0, 0); },
   add: d => openAdd(d.m),
   glass: async d => { const now = Math.round((S.days[day]?.water || 0)/250), n = +d.n; await put('days', {...(S.days[day] || {}), id:day, water:(n === now ? n-1 : n)*250}); render(); },
+  similar: d => { const l = cur(), s = l.open ||= new Set(); s.has(d.id) ? s.delete(d.id) : s.add(d.id); l.results(); }, allOnline: () => { const l = cur(); l.all = l.q.trim(); l.results(); },
+  logFood: d => { const h = new Date().getHours(); push(amountLayer({food:foodById(d.id), meal:h < 11 ? 'Breakfast' : h < 16 ? 'Lunch' : h < 22 ? 'Supper' : 'Snacks'})); },
   online: async () => { const l = cur(), q = l.q.trim(); if (l.kind !== 'add' || q.length < 3 || !navigator.onLine) return; const o = l.on = {q, state:'busy', list:[]}, show = () => { if (l.on === o && l.q.trim() === q && cur() === l) l.results(); }; show();
     try { o.list = await offSearch(q, part => { o.list = part; show(); }); o.state = 'ok'; } catch { o.state = 'fail'; } show(); },
   water: async d => { const w = Math.max(0, (S.days[day]?.water || 0) + +d.n); await put('days', {...(S.days[day] || {}), id:day, water:w}); render(); },
@@ -434,7 +444,7 @@ const A = {
     try {
       const p = await readLabel(c, (x, n) => { b.textContent = `${n > 1 ? 'Checking again' : 'Reading'} ${Math.round(x*100)}%`; }); if (cur() !== l) return;
       if (p.found < 2) { t.scan = null; t.note = '<p class="note">The numbers could not be read. Try again closer up, flat and in good light, or type them in from the photo.</p>'; }
-      else { t.scan = p; t.d.per = p.per; if (p.serving) t.d.serving = p.serving; t.d.basis = p.has100 || !p.serving ? '100' : 'serving'; applyScan(t, p.col); const miss = ['kcal','protein','carb','fat'].filter(k => t.d.v[k] === ''); t.note = `<p class="note">Read ${p.found} values. Compare them with the photo before you save.${p.fixed.length ? ` Decimal commas were hard to see, so these were worked out: ${p.fixed.map(k => NUT[k].name.replace('of which ', '').toLowerCase()).join(', ')}.` : ''}${miss.length ? ` Still missing: ${miss.map(k => NUT[k].name.toLowerCase()).join(', ')}.` : ''}</p>`; }
+      else { t.scan = p; t.d.per = p.per; if (p.serving) t.d.serving = p.serving; t.d.basis = p.has100 || !p.serving ? '100' : 'serving'; applyScan(t, p.col); const miss = ['kcal','protein','carb','fat'].filter(k => t.d.v[k] === ''); t.note = `<p class="note">Read ${p.found} values. ${p.unsure.length ? `Check the ones with an orange border first: ${p.unsure.map(k => NUT[k].name.replace('of which ', '').toLowerCase()).join(', ')}.` : 'Compare them with the photo before you save.'}${p.fixed.length ? ` Decimal commas were hard to see, so these were worked out: ${p.fixed.map(k => NUT[k].name.replace('of which ', '').toLowerCase()).join(', ')}.` : ''}${miss.length ? ` Still missing: ${miss.map(k => NUT[k].name.toLowerCase()).join(', ')}.` : ''}</p>`; }
     } catch (e) { console.error(e); t.scan = null; t.note = '<p class="note">The label reader could not start. If this is your first scan, connect to the internet once. You can still type the values from the photo.</p>'; }
     if (cur() === l) history.back();
   },
@@ -461,7 +471,7 @@ const A = {
     const g = i => num($('#p-'+i).value), p = {id:'profile', age:Math.floor(g('age')), sex:$('#p-sex').value, weight:g('weight'), height:g('height'), activity:$('#p-activity').value};
     if (!p.age || !p.sex || !p.weight || !p.height) return toast('Fill in all your details.'); if (p.age < 18 || p.age > 110) return toast('The calorie formula only suits adults, 18 and older.');
     if (p.height < 120 || p.height > 230) return toast('Height should be in centimetres, like 178.'); if (p.weight < 30 || p.weight > 300) return toast('Weight should be in kilograms, like 72.');
-    const first = !profile(); ringWas = null; await put('kv', p); navigator.storage?.persist?.(); render(); if (!first) toast('Targets updated'); else scrollTo(0, 0);
+    const first = !profile(), moved = first || profile().weight !== p.weight, t = dkey(new Date()); ringWas = null; await put('kv', p); if (moved) await put('days', {...(S.days[t] || {}), id:t, weight:p.weight}); navigator.storage?.persist?.(); render(); if (!first) toast('Targets updated'); else scrollTo(0, 0);
   },
   editTargets: () => { const c = baseTargets(), o = S.kv.targets?.v || {}, ks = ['kcal','protein','carb','fat','fibre',...MICROS,'water']; push({kind:'targets', title:'Change targets', view: () => `<p class="small">Leave a box empty to use the calculated value.</p><div class="nt">${ks.map(k => `<label for="t-${k}">${k === 'water' ? 'Water' : NUT[k].name}</label><div class="uin"><input type="text" inputmode="decimal" id="t-${k}" data-k="${k}" value="${val(o[k])}" placeholder="${c[k]}"><span>${k === 'water' ? 'ml' : NUT[k].unit}</span></div>`).join('')}</div><button class="btn wide" data-a="saveTargets">Save targets</button>`}); },
   saveTargets: async () => { const v = {}; cur().el.querySelectorAll('[data-k]').forEach(i => { const x = num(i.value); if (x) v[i.dataset.k] = x; }); if (v.kcal && (v.kcal < 1200 || v.kcal > 6000)) return toast('Calories should be between 1,200 and 6,000.'); await put('kv', {id:'targets', v}); history.back(); toast('Targets saved'); },

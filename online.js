@@ -13,13 +13,32 @@ function fromOFF(p) {
     kcal: g('energy-kcal') ?? (kj == null ? null : kj/KJ), protein:g('proteins'), carb:g('carbohydrates'), sugar:g('sugars'), fat:g('fat'), sat:g('saturated-fat'), fibre:g('fiber'), sodium:g('sodium', 1e3) ?? g('salt', 393),
     iron:g('iron', 1e3), calcium:g('calcium', 1e3), potassium:g('potassium', 1e3), magnesium:g('magnesium', 1e3), zinc:g('zinc', 1e3), vitA:g('vitamin-a', 1e6), vitC:g('vitamin-c', 1e3), vitD:g('vitamin-d', 1e6), b12:g('vitamin-b12', 1e6), folate:g('folates', 1e6) ?? g('vitamin-b9', 1e6)};
   const calm = t => /[a-z]/.test(t) || t.length < 5 ? t : t[0] + t.slice(1).toLowerCase(); // names in all capitals
-  const name = calm(String(p.product_name_en || p.product_name || '').trim()), brand = String(Array.isArray(p.brands) ? p.brands[0] || '' : p.brands || '').split(',')[0].replace(/^[a-z]{2}:/, '').trim();
+  const up = t => t && t[0].toUpperCase() + t.slice(1), name = up(calm(String(p.product_name_en || p.product_name || '').trim().replace(/\s+/g, ' '))), brand = String(Array.isArray(p.brands) ? p.brands[0] || '' : p.brands || '').split(',')[0].replace(/^[a-z]{2}:/, '').trim().replace(/^[a-z' -]+$/, t => t.replace(/(^|[ -])[a-z]/g, c => c.toUpperCase()));
   const ml = p.product_quantity_unit === 'ml' || p.serving_quantity_unit === 'ml' || /\d\s*(ml|cl|l|litres?|ltr)\b/i.test(p.quantity || ''), serving = num(p.serving_quantity);
   const img = /^https:\/\/images\.openfoodfacts\.org\//.test(p.image_front_small_url || '') ? p.image_front_small_url : '';
-  return {id:'off' + code, name, brand: name.toLowerCase().includes(brand.toLowerCase()) ? '' : brand, barcode:code, per: ml ? 'ml' : 'g', serving: serving && serving < 2000 ? serving : null, measures:[], n, img, src:'off'};
+  return {id:'off' + code, name, maker:brand, brand: name.toLowerCase().includes(brand.toLowerCase()) ? '' : brand, barcode:code, per: ml ? 'ml' : 'g', serving: serving && serving < 2000 ? serving : null, measures:[], n, img, src:'off'};
 }
 const usable = f => f.name && /^\d{6,14}$/.test(f.barcode) && f.n.kcal != null && f.n.kcal <= 905 && ['protein','carb','fat','sugar'].every(k => f.n[k] == null || f.n[k] <= 100);
 const doubtful = f => { const c = energyCheck(f.n); return !c || !c.ok; };
+
+// The database has a separate entry for every pack size and country. Entries with the same brand, the same name
+// (ignoring words like "bar" or "150 g") and nearly the same nutrition are shown as one product.
+const FILLER = new Set('bar bars block slab duo single mini minis big large giant small medium share sharing family pack packs multipack size treat treatsize the a of new original classic chocolate chocolates choc g kg ml l gram grams x'.split(' '));
+const plain = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/['’]/g, '').split(/[^a-z0-9%]+/).filter(Boolean);
+function sameProduct(a, b) {
+  const A = plain(a.maker), B = plain(b.maker), brand = new Set([...A, ...B]);
+  if (A.length && B.length && !A.every(w => B.includes(w)) && !B.every(w => A.includes(w))) return false;
+  const core = f => { const w = plain(f.name).filter(x => !brand.has(x)), c = w.filter(x => !FILLER.has(x) && !/^\d+(g|kg|ml|l)?$/.test(x)); return [...new Set(c)].sort().join(' '); };
+  if (core(a) !== core(b) || a.per !== b.per) return false;
+  if (Math.abs(a.n.kcal - b.n.kcal) > Math.max(6, Math.max(a.n.kcal, b.n.kcal)*.07)) return false;
+  return ['protein','carb','fat','sugar'].every(k => a.n[k] == null || b.n[k] == null || Math.abs(a.n[k] - b.n[k]) <= Math.max(1, Math.max(a.n[k], b.n[k])*.12));
+}
+function groupProducts(list) {
+  const groups = []; for (const f of list) { const g = groups.find(g => sameProduct(g[0], f)); g ? g.push(f) : groups.push([f]); }
+  return groups.map(g => { // lead with the South African pack, then the most complete and typical entry
+    const mid = g.map(f => f.n.kcal).sort((a, b) => a-b)[g.length >> 1], pts = f => (f.za || /^60[01]/.test(f.barcode) ? 4 : 0) + (doubtful(f) ? 0 : 3) + (f.img ? 1 : 0) + KEYS.filter(k => f.n[k] != null).length*.1 - Math.abs(f.n.kcal-mid)/mid*20;
+    return [...g].sort((a, b) => pts(b)-pts(a)); });
+}
 
 async function offBarcode(code) {
   const j = await getJSON(`${OFF}/api/v2/product/${code}.json?fields=${OFF_FIELDS}&app_name=Kosboek`);
@@ -31,8 +50,8 @@ async function offSearch(q, onPart) {
   const key = q.trim().toLowerCase(); if (onlineCache.has(key)) return onlineCache.get(key);
   const e = encodeURIComponent(key), za = `${OFF}/cgi/search.pl?action=process&json=1&page_size=20&sort_by=unique_scans_n&tagtype_0=countries&tag_contains_0=contains&tag_0=south-africa&app_name=Kosboek&fields=${OFF_FIELDS}&search_terms=${e}`;
   const parts = [[], []]; let ok = 0;
-  const merged = () => { const seen = new Set(), out = []; for (const f of parts.flat()) { const k = (f.name + f.brand + Math.round(f.n.kcal)).toLowerCase(); if (seen.has(f.id) || seen.has(k)) continue; seen.add(f.id).add(k); out.push(f); } const sa = f => /^60[01]/.test(f.barcode) || parts[0].includes(f); return [...out.filter(sa), ...out.filter(f => !sa(f))].slice(0, 25); };
-  const take = i => j => { parts[i] = (j.products || j.hits || []).map(fromOFF).filter(usable); parts[i].forEach(f => onlineFoods[f.id] = f); ok++; onPart?.(merged()); };
+  const merged = () => { const seen = new Set(), out = []; for (const f of parts.flat()) { const k = (f.name + f.brand + Math.round(f.n.kcal)).toLowerCase(); if (seen.has(f.id) || seen.has(k)) continue; seen.add(f.id).add(k); out.push(f); } const sa = f => /^60[01]/.test(f.barcode) || parts[0].includes(f); return [...out.filter(sa), ...out.filter(f => !sa(f))].slice(0, 44); };
+  const take = i => j => { parts[i] = (j.products || j.hits || []).map(fromOFF).filter(usable); parts[i].forEach(f => { if (!i) f.za = true; onlineFoods[f.id] = f; }); ok++; onPart?.(merged()); };
   await Promise.allSettled([
     getJSON(za).catch(() => new Promise(r => setTimeout(r, 1500)).then(() => getJSON(za))).then(take(0)),
     getJSON(`https://search.openfoodfacts.org/search?page_size=24&langs=en&fields=${OFF_FIELDS}&q=${encodeURIComponent(key.replace(/[^\p{L}\p{N}\s%-]/gu, ' '))}`).then(take(1))]);

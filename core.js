@@ -58,18 +58,19 @@ function calcTargets(p) {
 
 // ---- Nutrition label text -> numbers ----
 const LABEL = [
-  ['sat', /satur\w*(\s+fat\w*)?/i, /unsat|mono|poly/i], ['sugar', /(total\s+)?sugars?/i, /polyol|alcohol/i], ['fibre', /(dietary\s+)?fib(re|er)s?#?/i],
-  ['carb', /carbo\w*/i], ['protein', /prote?[il1]n\w*/i], ['fat', /\bfats?\b|\blipids?\b/i, /satur|trans|mono|poly/i], ['sodium', /sodium|\bnatrium/i],
+  ['sat', /sat[uvn]?r\w*(\s+[ft]at\w*)?/i, /unsat|mono|poly/i], ['sugar', /(total\s+)?sugars?/i, /polyol|alcohol/i], ['fibre', /(d\w{4,7}\s+)?fi[bh]?(re|er)\w?#?/i],
+  ['carb', /car[bh]o\w*/i], ['protein', /\bpr[o0]t\w{1,5}/i], ['fat', /\b[ft]ats?\b|\blipids?\b/i, /sat[uvn]?r|trans|mono|poly/i], ['sodium', /\bs[o0]d\w{1,5}|\bnatrium/i],
   ['iron', /\biron\b/i], ['calcium', /calcium/i], ['potassium', /potassium/i], ['magnesium', /magnesium/i], ['zinc', /\bzinc\b/i],
   ['vitA', /vit(amin|\.)?\s*A\b/i], ['vitC', /vit(amin|\.)?\s*C\b/i], ['vitD', /vit(amin|\.)?\s*D[23]?\b/i], ['b12', /(vit(amin|\.)?\s*)?B\s*[1Il]2\b/i], ['folate', /folate|folic\s*acid/i]];
 
 function numbersIn(s) {
-  s = s.replace(/\([^)]*\)/g, ' ').replace(/(\d)[oO](?=[\d.,\s]|$)/g, '$10').replace(/\b[oO](?=[.,]\d)/g, '0').replace(/(\d)\s*([.,])\s*(?=\d)/g, '$1$2')
-       .replace(/per\s*100\s*(g|ml)/gi, ' ').replace(/\d+([.,]\d+)?\s*%/g, ' ');
+  s = s.replace(/\([^)\d]*\)|\([^)]*\)/g, ' ').replace(/(\d)[oO](?=[\d.,\s]|$)/g, '$10').replace(/\b[oO](?=[.,]\d)/g, '0').replace(/(\d)\s*([.,])\s*(?=\d)/g, '$1$2')
+       .replace(/per\s*100\s*(g|ml)/gi, ' ').replace(/\d+([.,]\d+)?\s*%/g, ' ')
+       .replace(/(^|[^\d.,])0(\d{1,2})(?![\d.,])/g, '$10.$2'); // "05" is always "0,5" with a lost comma
   return (s.match(/\d+(?:[.,]\d+)?/g) || []).map(x => parseFloat(x.replace(',', '.')));
 }
 function parseLabel(text) {
-  const lines = text.split('\n').map(l => l.trim()).filter(Boolean), rows = {}, all = lines.join('\n');
+  const lines = text.split('\n').map(l => l.trim()).filter(Boolean), rows = {}; let all = lines.join('\n');
   for (let line of lines) {
     if (!rows.kcal && /ener[gq]|\bk[jJ]\b|kcal|calories/i.test(line)) {
       line = line.replace(/(\d\s*)k[)\]}Il1!]/gi, '$1kJ');
@@ -90,11 +91,12 @@ function parseLabel(text) {
       break;
     }
   }
+  all = all.replace(/\b(p[eo]r)\s*100\s*[49q]\b/gi, 'per 100 g'); // a "g" misread as 4, 9 or q
   const h = all.match(/100\s*(g|ml)\b/i);
-  const sv = all.match(/(?:serving|portion)(?:\s*size)?[^\d\n]{0,25}(\d+(?:[.,]\d+)?)\s*(g|ml)\b/i) || [...all.matchAll(/per\s+(\d+(?:[.,]\d+)?)\s*(g|ml)\b/gi)].find(m => num(m[1]) !== 100)
+  const sv = [...all.matchAll(/(?:serving|portion)(?:\s*size)?[^\d\n]{0,25}(\d+(?:[.,]\d+)?)\s*(g|ml)\b/gi)].find(m => num(m[1]) !== 100) || [...all.matchAll(/per\s+(\d+(?:[.,]\d+)?)\s*(g|ml)\b/gi)].find(m => num(m[1]) !== 100)
     || [...all.matchAll(/(\d+(?:[.,]\d+)?)\s*(g|ml)\s*(?:serving|portion)/gi)][0];
   const per = (h ? h[1] : sv ? sv[2] : 'g').toLowerCase();
-  const head = lines.find(l => /100\s*(g|ml)/i.test(l) && /serv|portion|per\s+(?!100)\d/i.test(l));
+  const head = all.replace(/(single\s+)?(serving|portion)\s+s\w{1,4}\W*\d+([.,]\d+)?\s*(g|ml)/gi, '').split('\n').find(l => /100\s*(g|ml)/i.test(l) && /serv|portion|per\s+(?!100)\d/i.test(l));
   let col = 0;
   if (head) { const i = head.search(/100\s*(g|ml)/i), j = head.search(/serv|portion|per\s+(?!100)\d/i); if (j < i) col = 1; }
   return {rows, per, serving: sv ? num(sv[1]) : null, has100: !!h, col, found:Object.keys(rows).length};
@@ -113,10 +115,13 @@ function pickColumn(p, col) {
 // Repair lost decimal commas ("3,9" read as 39) and unit letters read as digits ("3,9g" read as 3.98).
 // A fix is accepted because the numbers must agree: per-serving = per-100 x serving size, and energy = 4P + 4C + 9F.
 function repairLabel(p) {
-  const s = p.serving, c0 = p.has100 ? p.col : 0, fixed = [], G = KEYS.filter(k => NUT[k].unit === 'g' && p.rows[k]);
+  const s = p.serving, c0 = p.has100 ? p.col : 0, fixed = [], unsure = [], G = KEYS.filter(k => NUT[k].unit === 'g' && p.rows[k]);
   // If every two-decimal value ends in 8 or 9, those are almost certainly a misread "g".
   const two = G.flatMap(k => p.rows[k]).map(String).filter(t => /\.\d\d$/.test(t)), gg = two.length && two.every(t => /[89]$/.test(t));
+  // Labels that round to whole grams need a looser match between the two columns.
+  const whole = !G.flatMap(k => p.rows[k]).some(v => !Number.isInteger(v)), fits = (a, b) => Math.abs(a*s/100 - b) <= (whole ? .55 : .052) + .052*s/100;
   const variants = v => { const t = String(v), o = [[v,0]], cut = /[089]$/.test(t) && t.length > 1;
+    if (Number.isInteger(v) && v > 0 && v < 10) o.push([v/10, 1.2]);
     if (Number.isInteger(v) && v >= 10) { o.push([v/10,1]); if (cut) { const w = Math.floor(v/10); o.push([w,1.5]); if (w >= 10) o.push([w/10,1.5]); } }
     if (!Number.isInteger(v) && cut) { const g = gg && /\.\d[89]$/.test(t); if (g) o[0][1] = .6; o.push([parseFloat(t.slice(0,-1)), g ? .1 : 1]); } return o; };
   const opt = {};
@@ -124,7 +129,7 @@ function repairLabel(p) {
     const r = p.rows[k], o = [];
     for (const [a,ca] of variants(r[c0] ?? r[0])) {
       if (p.has100 && a > 100) continue;
-      if (r.length > 1 && p.has100 && s) for (const [b,cb] of variants(r[1-c0])) { const e = a*s/100; o.push({a, b, cost:ca + cb*.5 + (Math.abs(e-b) <= (.052 + .052*s/100) ? 0 : 3)}); }
+      if (r.length > 1 && p.has100 && s) for (const [b,cb] of variants(r[1-c0])) o.push({a, b, cost:ca + cb*.5 + (fits(a, b) ? 0 : 3)});
       else o.push({a, b:r[1-c0], cost:ca + (r.length > 1 ? .2 : 0)});
     }
     const best = {}; for (const x of o) if (!best[x.a] || x.cost < best[x.a].cost) best[x.a] = x;
@@ -139,11 +144,31 @@ function repairLabel(p) {
     if (!best || cost < best.cost) best = {cost, E, protein:P, carb:C, fat:F};
   }
   for (const k of ['protein','carb','fat']) if (opt[k]) pick[k] = best[k];
-  for (const [k,parent] of [['sugar','carb'],['sat','fat'],['fibre',null]]) if (opt[k]) { const lim = parent && pick[parent] ? pick[parent].a + .05 : 100; pick[k] = opt[k].find(x => x.a <= lim) || opt[k][0]; }
+  const lost = ['protein','carb','fat'].some(k => pick[k] && Math.abs(pick[k].a*10 - (p.rows[k][c0] ?? p.rows[k][0])) < .001 && pick[k].a);
+  for (const [k,parent] of [['sugar','carb'],['sat','fat'],['fibre',null]]) if (opt[k]) { const lim = parent && pick[parent] ? pick[parent].a + .05 : 100; pick[k] = opt[k].find(x => x.a <= lim) || opt[k][0];
+    // "31 | 12" and "3,1 | 1,2" both agree. If this photo lost commas elsewhere, it most likely lost this one too, but say so.
+    const x = pick[k], alt = lost && Number.isInteger(x.a) && x.a >= 10 && opt[k].find(o => Math.abs(o.a - x.a/10) < .001 && o.cost < 3); if (alt) { pick[k] = alt; unsure.push(k); } }
   const rows = {...p.rows};
   if (best.E != null && best.E !== Es[0]) { const r = [...Er]; r[c0] = best.E; rows.kcal = r; fixed.push('kcal'); }
   for (const k of G) { const x = pick[k]; if (!x) continue; if (x.a !== (p.rows[k][c0] ?? p.rows[k][0])) fixed.push(k); if (p.rows[k].length > 1) { const r = []; r[c0] = x.a; r[1-c0] = x.b; rows[k] = r; } else rows[k] = [x.a]; }
-  return {...p, rows, fixed, cost:best.cost};
+  // Point out values the label itself can't confirm, so they get checked first.
+  const two2 = p.has100 && s && KEYS.filter(k => p.rows[k]?.length > 1).length >= 3;
+  if (two2) for (const k of KEYS) { const r = p.rows[k]; if (!r) continue;
+    if (r.length === 1 || (pick[k] ? pick[k].cost >= 3 : k !== 'kcal' && Math.abs(r[c0]*s/100 - r[1-c0]) > Math.max(1.1, r[1-c0]*.06))) unsure.push(k); }
+  const n = pickColumn({...p, rows}, p.col), chk = energyCheck(n);
+  if (!chk) unsure.push(...KEYS.filter(k => n[k] != null)); else if (!chk.ok) unsure.push('kcal','protein','carb','fat');
+  return {...p, rows, fixed, unsure:[...new Set(unsure)], cost:best.cost};
+}
+// Join several readings of the same label: for each nutrient, keep the reading whose two columns agree, then the most common one.
+function mergeReads(ps) {
+  const most = f => { const c = new Map(); for (const p of ps) { const v = f(p); if (v != null) c.set(v, (c.get(v) || 0) + 1); } return [...c].sort((a, b) => b[1]-a[1])[0]?.[0] ?? null; };
+  const has100 = ps.some(p => p.has100), serving = most(p => p.serving), col = most(p => p.has100 ? p.col : null) ?? 0, per = most(p => p.per) || 'g', rows = {};
+  for (const k of KEYS) {
+    const rs = ps.map(p => p.rows[k]).filter(Boolean); if (!rs.length) continue;
+    const rank = r => { let v = rs.filter(x => String(x) === String(r)).length*.5; if (has100 && serving) { if (r.length > 1) { v += 2; const e = r[col]*serving/100, b = r[1-col], near = (x, y) => Math.abs(x-y) <= Math.max(.12, y*.02); if (near(e, b)) v += 4; else if ([10,.1].some(m => near(e*m, b)) || near(e/10, b/10)) v += 2; } if (r.length > 2) v -= 1; } if (r.some(x => !Number.isInteger(x))) v += .4; return v; };
+    rows[k] = rs.map(r => [rank(r), r]).sort((a, b) => b[0]-a[0])[0][1];
+  }
+  return {rows, per, serving, has100, col, found:Object.keys(rows).length};
 }
 // Do the energy and the macros agree? Catches most misread digits.
 function energyCheck(n) {
@@ -151,4 +176,4 @@ function energyCheck(n) {
   const est = 4*n.protein + 4*n.carb + 9*n.fat + 2*(n.fibre || 0);
   return {est:Math.round(est), ok: Math.abs(est - n.kcal) <= Math.max(15, n.kcal*.2)};
 }
-if (typeof module !== 'undefined') module.exports = {NUTS,KEYS,NUT,num,dkey,dadd,scale,total,unitsFor,calcTargets,parseLabel,pickColumn,repairLabel,energyCheck,fromRow,KJ};
+if (typeof module !== 'undefined') module.exports = {NUTS,KEYS,NUT,num,dkey,dadd,scale,total,unitsFor,calcTargets,parseLabel,pickColumn,repairLabel,mergeReads,energyCheck,fromRow,KJ};
