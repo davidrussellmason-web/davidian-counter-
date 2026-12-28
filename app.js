@@ -7,7 +7,7 @@ const MEALS = ['Breakfast','Lunch','Supper','Snacks'];
 const fmt = (v, k) => v == null ? '–' : v.toLocaleString('en-ZA', {maximumFractionDigits: v >= 100 ? 0 : NUT[k].dec}).replace(/,(\d+)$/, '.$1');
 const val = v => v == null ? '' : String(Math.round(v*100)/100);
 const PATHS = {swap:'M4 8h13l-3-3M20 16H7l3 3', book:'M5 4h12a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2zM9 9h6M9 13h6', globe:'M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0M3 12h18M12 3c3 3 4 6 4 9s-1 6-4 9c-3-3-4-6-4-9s1-6 4-9', today:'M4 5h16v16H4zM4 10h16M8 3v4M16 3v4', foods:'M4 11h16a8 8 0 0 1-16 0zM12 7c0-3 2-4 5-4 0 3-2 4-5 4z', chart:'M5 20V11M12 20V4M19 20v-6', gear:'M4 7h10M18 7h2M4 17h2M10 17h10M14 7a2 2 0 1 0 4 0 2 2 0 1 0-4 0M6 17a2 2 0 1 0 4 0 2 2 0 1 0-4 0',
-  plus:'M12 5v14M5 12h14', back:'M15 5l-7 7 7 7', next:'M9 5l7 7-7 7', cam:'M4 8h4l2-3h4l2 3h4v11H4zM12 16.500a3 3 0 1 0 0-6 3 3 0 0 0 0 6', code:'M4 6v12M8 6v12M11 6v12M15 6v12M17.500 6v12M20 6v12', pen:'M4 20l1-4L16 5l3 3L8 19zM14 7l3 3', x:'M6 6l12 12M18 6L6 18'};
+  plus:'M12 5v14M5 12h14', back:'M15 5l-7 7 7 7', next:'M9 5l7 7-7 7', cook:'M5 11h14v6a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3zM3 11h18M9 7V5M12 7V4M15 7V5', cam:'M4 8h4l2-3h4l2 3h4v11H4zM12 16.500a3 3 0 1 0 0-6 3 3 0 0 0 0 6', code:'M4 6v12M8 6v12M11 6v12M15 6v12M17.500 6v12M20 6v12', pen:'M4 20l1-4L16 5l3 3L8 19zM14 7l3 3', x:'M6 6l12 12M18 6L6 18'};
 const ic = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${PATHS[n]}"/></svg>`;
 
 // ---------- Storage ----------
@@ -22,7 +22,7 @@ const tx = (stores, fn) => new Promise((ok, no) => { const t = db.transaction(st
 const S = Object.fromEntries(STORES.map(s => [s, {}]));
 async function loadAll() {
   for (const s of STORES) S[s] = Object.fromEntries((await new Promise((ok, no) => { const r = db.transaction(s).objectStore(s).getAll(); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); })).map(x => [x.id, x]));
-  regDefs();
+  regDefs(); fillNewer();
 }
 async function put(store, obj) {
   try { await tx([store], t => t.objectStore(store).put(obj)); S[store][obj.id] = obj; }
@@ -66,9 +66,9 @@ function render() {
   if (!profile()) { $('#nav').hidden = true; $('#page').innerHTML = welcome(); return; }
   $('#nav').hidden = false;
   const b = (t, i, l) => `<button data-a="tab" data-t="${t}" ${tab === t ? 'aria-current="page"' : ''}>${ic(i)}${l}</button>`;
-  $('#nav').innerHTML = b('today','foods','Today') + b('plan','today','Plan') + `<button class="plus" data-a="add" aria-label="Add food">${ic('plus')}</button>` + b('foods','book','My foods') + b('progress','chart','History');
-  $('#page').innerHTML = {today:vToday, plan:vPlan, foods:vFoods, progress:vProgress, settings:vSettings}[tab]();
-  if (tab === 'settings') fillVersion();
+  $('#nav').innerHTML = b('today','foods','Today') + b('cook','cook','Cook') + b('plan','today','Plan') + b('foods','book','My foods') + b('progress','chart','History') + `<button class="plus" data-a="add" aria-label="Add food">${ic('plus')}</button>`;
+  $('#page').innerHTML = {today:vToday, cook:vCook, plan:vPlan, foods:vFoods, progress:vProgress, settings:vSettings}[tab]();
+  if (tab === 'settings') fillVersion(); if (tab === 'cook') cookAfter();
 }
 const entries = d => Object.values(S.log).filter(e => e.date === d).sort((a, b) => a.t - b.t);
 const pct = (v, t) => Math.min(100, t ? v/t*100 : 0);
@@ -79,7 +79,8 @@ function macros(sum, T) {
   return `<div class="mac">${[['protein','Protein'],['carb','Carbs'],['fat','Fat']].map(([k, l]) => `<div style="--c:var(--${k})"><span class="l">${l}</span><span><b>${Math.round(sum[k])}</b> <span class="small">/ ${T[k]} g</span></span>${bar(sum[k], T[k], k, l)}</div>`).join('')}</div>`;
 }
 function microGrid(sum, T, miss, count) {
-  return `<div class="micro">${MICROS.map(k => { const un = count && miss[k] === count, p = sum[k]/T[k]; return `<div><span class="w" style="--c:var(--${p >= 1 ? 'fat' : 'carb'})">${ring(un ? 0 : p, 46, 6)}<span>${un ? '?' : Math.min(999, Math.round(p*100)) + '%'}</span></span><span class="grow"><b>${NUT[k].name}</b><span class="small">${un ? 'Unknown' : `${fmt(sum[k], k)} / ${fmt(T[k], k)} ${NUT[k].unit}`}</span></span></div>`; }).join('')}</div>`;
+  const grid = ks => `<div class="micro">${ks.map(k => { const un = count && miss[k] === count, p = sum[k]/T[k]; return `<div><span class="w" style="--c:var(--${p >= 1 ? 'fat' : 'carb'})">${ring(un ? 0 : p, 46, 6)}<span>${un ? '?' : Math.min(999, Math.round(p*100)) + '%'}</span></span><span class="grow"><b>${NUT[k].name}</b><span class="small">${un ? 'Unknown' : `${fmt(sum[k], k)} / ${fmt(T[k], k)} ${NUT[k].unit}`}</span></span></div>`; }).join('')}</div>`;
+  return `<h3>Vitamins</h3>${grid(VITS)}<h3>Minerals</h3>${grid(MINS)}`;
 }
 function others(sum, T) {
   return `<table><tr><td>Fibre</td><td>${fmt(sum.fibre,'fibre')} / ${T.fibre} g</td></tr><tr><td>Sugar</td><td>${fmt(sum.sugar,'sugar')} g</td></tr><tr><td>Saturated fat</td><td>${fmt(sum.sat,'sat')} g, limit ${T.sat} g</td></tr><tr><td>Sodium</td><td>${fmt(sum.sodium,'sodium')} mg, limit ${fmt(T.sodium,'sodium')} mg</td></tr></table>`;
@@ -100,8 +101,8 @@ function vToday() {
     ${week(T)}${plate(sum, T.kcal, es.map(e => e.icon || (e.mealId ? '🍱' : icon(e.name))))}
     <p class="left">${!es.length ? 'Your plate is empty. Tap + to add food.' : left >= 0 ? `${left.toLocaleString('en-ZA')} kcal left` : `${(-left).toLocaleString('en-ZA')} kcal above target`}</p>${macros(sum, T)}</header>
   ${installEvt ? `<div class="card row sp"><span>Put David's counter on your home screen</span><button class="btn" data-a="install">Install</button></div>` : ''}
-  ${repeatCard(es)}${MEALS.map(m => mealBlock(m, es.filter(e => e.meal === m))).join('')}${es.length > 2 ? '<button class="btn alt wide" data-a="setNormal">Save this as my normal day</button>' : ''}${water(w, T)}
-  <section class="card stack"><h2>Vitamins and minerals</h2>${microGrid(sum, T, miss, count)}${MICROS.some(k => miss[k]) ? `<p class="small">Some foods you logged don't list every vitamin or mineral, so the real amounts may be higher.</p>` : ''}</section>
+  ${quoteCard()}${repeatCard(es)}${MEALS.map(m => mealBlock(m, es.filter(e => e.meal === m))).join('')}${es.length > 2 ? '<button class="btn alt wide" data-a="setNormal">Save this as my normal day</button>' : ''}${water(w, T)}
+  <section class="card stack"><h2>Vitamins and minerals</h2>${microGrid(sum, T, miss, count)}${day === shownToday ? '<button class="btn wide" data-a="eatWhat">What to eat</button>' : ''}${MICROS.some(k => miss[k]) ? `<p class="small">Some foods you logged don't list every vitamin or mineral, so the real amounts may be higher.</p>` : ''}</section>
   <section class="card stack"><h2>Fibre, sugar and salt</h2>${others(sum, T)}</section>`;
 }
 const picOf = f => f.pic || f.img;
@@ -164,7 +165,7 @@ function vSettings() {
   <button class="btn alt" data-a="editTargets">Change targets</button>
   <details><summary>How these are worked out</summary><p class="small">Calories: Mifflin-St Jeor formula times activity. Macros: 20% protein, 50% carbs, 30% fat. Fibre: 14 g per 1,000 kcal. Vitamins and minerals: US and Canadian recommended intakes (National Academies), with iron raised 1.8 times for vegetarian and vegan diets. Sodium and saturated fat limits: World Health Organization. Water: about 80% of the European (EFSA) total intake, the rest comes from food. These are averages for healthy adults, not medical advice. Pregnancy, breastfeeding and medical conditions change them.</p></details></section>
   <section class="card stack"><h2>Backup</h2><p class="small">Your history, kitchen and plans are only on this phone. Clearing Chrome's site data or uninstalling can delete it, so save a backup now and then.${lb ? ` Last backup: ${new Date(lb).toLocaleDateString('en-ZA', {day:'numeric', month:'long', year:'numeric'})}.` : ''}</p><div class="two"><button class="btn alt" data-a="backup">Save backup</button><button class="btn alt" data-a="restorePick">Restore</button></div><p class="small">Restore also loads a preferences file, which keeps your history.</p></section>
-  <section class="card stack"><h2>App</h2>${installEvt ? `<button class="btn" data-a="install">Install on this phone</button>` : ''}<p>Version <span id="ver">…</span></p><p class="small" id="scan">Checking label scanner…</p><button class="btn alt" data-a="checkUpdate">Check for updates</button><p class="small">General food values: USDA National Nutrient Database (SR28). They describe US foods, so local products can differ a little. Carbs exclude fibre, as on South African labels.</p><p class="small">Online products: <a href="https://world.openfoodfacts.org" target="_blank" rel="noopener" style="color:var(--link)">Open Food Facts</a>, made by volunteers and shared under the Open Database License. Only your search word, barcode or a new product's name is sent. Some pictures come from <a href="https://commons.wikimedia.org" target="_blank" rel="noopener" style="color:var(--link)">Wikimedia Commons</a>.</p><p class="small">Online recipes: <a href="https://www.themealdb.com" target="_blank" rel="noopener" style="color:var(--link)">TheMealDB</a>.</p></section>`;
+  <section class="card stack"><h2>App</h2>${installEvt ? `<button class="btn" data-a="install">Install on this phone</button>` : ''}<p>Version <span id="ver">…</span></p><p class="small" id="scan">Checking label scanner…</p><button class="btn alt" data-a="checkUpdate">Check for updates</button><p class="small">General food values: USDA National Nutrient Database (SR28). They describe US foods, so local products can differ a little. It has no iodine, so iodine comes from a US National Institutes of Health table and covers only a few foods, like milk, eggs, cheddar and iodised salt. Vitamin E is missing for some foods too. Carbs exclude fibre, as on South African labels.</p><p class="small">Online products: <a href="https://world.openfoodfacts.org" target="_blank" rel="noopener" style="color:var(--link)">Open Food Facts</a>, made by volunteers and shared under the Open Database License. Only your search word, barcode or a new product's name is sent. Some pictures come from <a href="https://commons.wikimedia.org" target="_blank" rel="noopener" style="color:var(--link)">Wikimedia Commons</a>.</p><p class="small">Online recipes: <a href="https://www.themealdb.com" target="_blank" rel="noopener" style="color:var(--link)">TheMealDB</a>.</p></section>`;
 }
 async function fillVersion() {
   const c = navigator.serviceWorker?.controller, v = $('#ver');
@@ -255,12 +256,12 @@ function editor(food, opts = {}) {
   const d = blank();
   if (food) { Object.assign(d, {id:food.id, name:food.name, brand:food.brand, barcode:food.barcode, per:food.per, serving:food.serving, photo:food.photo, pic:food.pic, img:food.img, src:food.src, measures:(food.measures || []).map(x => [...x])}); for (const k of KEYS) d.v[k] = food.n[k] == null ? '' : val(k === 'kcal' ? food.n[k]*KJ : food.n[k]); }
   if (opts.barcode) d.barcode = opts.barcode;
-  return {kind:'editor', title: food ? 'Edit product' : 'New product', d, opts, note:'',
+  return {kind:'editor', close() { clearTimeout(this.pt); if (S.kv.draft) del('kv', 'draft'); }, title: food ? 'Edit product' : 'New product', d, opts, note:'',
     view() {
       const row = k => `<label for="n-${k}" class="${/^of/.test(NUT[k].name) ? 'in' : ''}">${NUT[k].name}</label><div class="uin"><input type="text" inputmode="decimal" id="n-${k}" data-n="${k}" ${this.scan?.unsure?.includes(k) ? 'class="ck"' : ''} value="${esc(d.v[k])}"><span>${k === 'kcal' ? d.eu : NUT[k].unit}</span></div>`;
-      return `<div class="row" style="gap:16px"><span id="e-tile">${tile(d, 'xl')}</span><div class="grow stack" style="gap:8px"><b>Product picture (optional)</b><div class="two"><button class="btn alt" data-a="pic">Camera</button><button class="btn alt" data-a="picGal">Gallery</button></div></div></div><div id="pics"></div><button class="btn ${d.photo ? 'alt' : ''} wide" data-a="photo">${ic('cam')}${d.photo ? 'Take another photo' : 'Take a photo of the label'}</button><button class="txt" data-a="photoGal">Choose a label photo from the gallery</button>${this.note}
+      return `<label class="f">Name<input type="text" id="e-name" value="${esc(d.name)}" placeholder="Brand, flavour and type, like Fair Cape guava yoghurt"></label><div class="row" style="gap:16px"><span id="e-tile">${tile(d, 'xl')}</span><div class="grow stack" style="gap:8px"><b>Product picture (optional)</b><div class="two"><button class="btn alt" data-a="pic">Camera</button><button class="btn alt" data-a="picGal">Gallery</button></div></div></div><div id="pics"></div><button class="btn ${d.photo ? 'alt' : ''} wide" data-a="photo">${ic('cam')}${d.photo ? 'Take another photo' : 'Take a photo of the label'}</button><button class="txt" data-a="photoGal">Choose a label photo from the gallery</button>${this.note}
       ${d.photo ? `<details ${this.scan ? 'open' : ''}><summary>Label photo</summary><img src="${d.photo}" alt="Label photo" style="width:100%;border-radius:14px"></details>` : ''}
-      <label class="f">Name<input type="text" id="e-name" value="${esc(d.name)}" placeholder="For example, strawberry yoghurt"></label><div class="two"><label class="f">Brand (optional)<input type="text" id="e-brand" value="${esc(d.brand)}"></label><label class="f">Barcode (optional)<input type="text" inputmode="numeric" id="e-barcode" value="${esc(d.barcode)}"></label></div>
+      <div class="two"><label class="f">Brand (optional)<input type="text" id="e-brand" value="${esc(d.brand)}"></label><label class="f">Barcode (optional)<input type="text" inputmode="numeric" id="e-barcode" value="${esc(d.barcode)}"></label></div>
       <div class="two">${F('Serving size','e-serving',val(d.serving))}<label class="f">Measured in<select id="e-per"><option value="g" ${d.per === 'g' ? 'selected' : ''}>grams (g)</option><option value="ml" ${d.per === 'ml' ? 'selected' : ''}>millilitres (ml)</option></select></label></div>
       <section class="stack"><h2>Values from the label</h2><div class="seg"><button data-a="basis" data-v="100" aria-pressed="${d.basis === '100'}">Per 100 ${d.per}</button><button data-a="basis" data-v="serving" aria-pressed="${d.basis === 'serving'}">Per serving</button></div>
       ${this.scan && Object.values(this.scan.rows).some(r => r.length > 1) ? `<button class="btn alt" data-a="column">Wrong column? Use the other one</button>` : ''}
@@ -269,17 +270,20 @@ function editor(food, opts = {}) {
       <section class="stack"><h2>Household measures</h2><p class="small">Optional. For example, 1 tbsp weighs 15 ${d.per}.</p>${d.measures.map(([l, g], i) => `<div class="row"><input type="text" data-ml="${i}" value="${esc(l)}" placeholder="tbsp, slice, cup" aria-label="Measure name"><input type="text" inputmode="decimal" data-mg="${i}" value="${esc(g ?? '')}" placeholder="${d.per}" aria-label="Weight" style="max-width:90px"><button class="ic" data-a="delMeasure" data-i="${i}" aria-label="Remove measure">${ic('x')}</button></div>`).join('')}<button class="btn alt" data-a="addMeasure">Add a measure</button></section>
       <button class="btn wide" data-a="saveFood">Save product</button>${food ? `<button class="txt del" data-a="delFood" data-id="${food.id}">Delete product</button>` : ''}`; },
     after() {
-      const q = s => $(s, this.el); for (const k of ['name','brand']) q('#e-'+k).onchange = () => this.pics(); this.pics(); for (const k of ['name','brand','barcode']) q('#e-'+k).oninput = e => d[k] = e.target.value;
+      const q = s => $(s, this.el); for (const k of ['name','brand']) q('#e-'+k).onchange = () => this.pics(); this.pics(); for (const k of ['name','brand','barcode']) q('#e-'+k).oninput = e => { d[k] = e.target.value; if (k !== 'barcode') { clearTimeout(this.pt); this.pt = setTimeout(() => this.pics(), 1200); } };
       q('#e-serving').oninput = e => d.serving = num(e.target.value); q('#e-per').onchange = e => { d.per = e.target.value; redraw(); };
       this.el.querySelectorAll('[data-n]').forEach(i => i.oninput = () => { d.v[i.dataset.n] = i.value; i.classList.remove('ck'); if (this.scan?.unsure) this.scan.unsure = this.scan.unsure.filter(k => k !== i.dataset.n); this.check(); });
       this.el.querySelectorAll('[data-ml]').forEach(i => i.oninput = () => d.measures[i.dataset.ml][0] = i.value); this.el.querySelectorAll('[data-mg]').forEach(i => i.oninput = () => d.measures[i.dataset.mg][1] = i.value); this.check(); },
     // Look up pictures for the typed name. Never replaces a picture you took or chose.
     async pics() {
+      clearTimeout(this.pt); if (!this.el.isConnected) return;
       const name = fullName(d), box = () => $('#pics', this.el); if (!name) return;
       if (this.pq !== name) { this.pq = name; this.pl = null; if (d.auto) { d.img = ''; d.auto = false; this.showPic(); } if (!picOf(d) && navigator.onLine) box().innerHTML = '<p class="small" role="status">Looking for a picture…</p>'; else if (picOf(d)) { box().innerHTML = ''; return; }
-        const l = await findPics(name).catch(() => []); if (this.pq !== name) return; this.pl = l; if (!picOf(d) && l[0]?.sure && !d.noPic) { d.img = l[0].img; d.auto = true; } }
+        const l = await findPics(name).catch(() => []); if (this.pq !== name) return; this.pl = l; if (!picOf(d) && l[0] && !d.noPic) { d.img = l[0].img; d.auto = true; } }
+      else if (box()?.innerHTML) return; // already shown: redrawing now would swallow the tap that left the name box
       if (box() && this.pl) this.showPic(); },
-    showPic() { $('#e-tile', this.el).innerHTML = tile(d, 'xl'); const l = this.pl || []; $('#pics', this.el).innerHTML = l.length && !d.pic ? `<p class="small">${d.auto ? 'Found this picture online. Tap another if it fits better.' : d.img ? 'Tap a picture to change it.' : 'No exact match online. Tap the closest picture, or take your own.'}</p><div class="pics">${l.map((p, i) => `<button data-a="usePic" data-i="${i}" aria-pressed="${d.img === p.img}" aria-label="${esc(p.name)}"><img src="${esc(p.img)}" alt="" data-e="${icon(d.name)}"></button>`).join('')}</div>` : ''; },
+    showPic() { $('#e-tile', this.el).innerHTML = tile(d, 'xl'); const l = this.pl || [], name = fullName(d), more = `<div class="two" style="margin-top:8px"><button class="btn alt" data-a="gImages">Search Google</button><button class="btn alt" data-a="pastePic">Paste picture</button></div><p class="small" style="margin-top:6px">On Google, hold your finger on a picture, choose Copy image, come back and tap Paste picture.</p>`; if (!name || d.pic) return $('#pics', this.el).innerHTML = '';
+      $('#pics', this.el).innerHTML = (l.length ? `<p class="small">${d.auto ? l[0].sure ? 'Found this picture online. Tap another if it fits better.' : 'No exact match online, so this is the closest. Tap another if it fits better.' : 'Tap a picture to use it.'}</p><div class="pics">${l.map((p, i) => `<button data-a="usePic" data-i="${i}" aria-pressed="${d.img === p.img}" aria-label="${esc(p.name)}"><img src="${esc(p.img)}" alt="" data-e="${icon(d.name)}"></button>`).join('')}</div>` : '<p class="small">No picture found for this name.</p>') + (l[0]?.sure ? '' : more); },
     raw() { const n = {}; for (const k of KEYS) n[k] = num(d.v[k]); if (n.kcal != null && d.eu === 'kJ') n.kcal /= KJ; return n; },
     problem() {
       const n = this.raw(), c = energyCheck(n), u = d.eu === 'kJ' ? KJ : 1;
@@ -296,14 +300,45 @@ function applyScan(l, col) {
 }
 
 // ---------- Photo: crop, then read ----------
+// The camera runs inside the app. Opening the phone's own camera app can make Android close this app and lose the photo.
 let camFor, camPic;
-// "capture" opens the phone's camera straight away. Without it, the phone shows the gallery.
-function askPhoto(l, pic, gallery) { camFor = l; camPic = pic; const c = $('#cam'); gallery ? c.removeAttribute('capture') : c.setAttribute('capture', 'environment'); c.value = ''; c.click(); }
+function pickFile(l, pic, capture) { camFor = l; camPic = pic; const c = $('#cam'); capture ? c.setAttribute('capture', 'environment') : c.removeAttribute('capture'); c.value = ''; c.click(); }
+function askPhoto(l, pic, gallery) { if (gallery || !navigator.mediaDevices?.getUserMedia) return pickFile(l, pic, !gallery); push(cameraLayer(l, pic)); }
+async function toCanvas(src) {
+  const bmp = src instanceof Blob ? await createImageBitmap(src, {imageOrientation:'from-image'}) : src, w = bmp.videoWidth || bmp.width, h = bmp.videoHeight || bmp.height, k = Math.min(1, 3000/Math.max(w, h)), c = document.createElement('canvas');
+  if (!w) throw new Error('empty'); c.width = w*k; c.height = h*k; c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height); bmp.close?.(); return c;
+}
+function setPic(l, c) { const m = Math.min(c.width, c.height), o = document.createElement('canvas'); o.width = o.height = 360; o.getContext('2d').drawImage(c, (c.width-m)/2, (c.height-m)/2, m, m, 0, 0, 360, 360); l.d.pic = o.toDataURL('image/jpeg', .8); l.d.auto = false; }
 $('#cam').onchange = async e => {
   const f = e.target.files[0]; if (!f) return;
-  try { const bmp = await createImageBitmap(f, {imageOrientation:'from-image'}); const k = Math.min(1, 3000/Math.max(bmp.width, bmp.height)), c = document.createElement('canvas'); c.width = bmp.width*k; c.height = bmp.height*k; c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height); if (camPic) { const m = Math.min(c.width, c.height), o = document.createElement('canvas'); o.width = o.height = 360; o.getContext('2d').drawImage(c, (c.width-m)/2, (c.height-m)/2, m, m, 0, 0, 360, 360); camFor.d.pic = o.toDataURL('image/jpeg', .8); camFor.d.auto = false; return redraw(); } push(cropLayer(c, camFor)); }
+  try { const c = await toCanvas(f); if (camPic) { setPic(camFor, c); return redraw(); } push(cropLayer(c, camFor)); }
   catch { toast('That file could not be opened as a photo.'); }
 };
+function cameraLayer(target, pic) {
+  return {kind:'camera', title: pic ? 'Product picture' : 'Photo of the label', target, pic,
+    view: () => `<div class="cam shot ${pic ? 'sq' : ''}"><video playsinline muted></video></div><p class="small" id="cs" style="text-align:center">${pic ? 'Fit the product in the square.' : 'Fill the screen with the nutrition table. Hold still, flat and in good light.'}</p><button class="shutter" data-a="snap" aria-label="Take the photo"></button><button class="txt" data-a="camGallery">Choose from the gallery instead</button>`,
+    async after() {
+      const v = $('video', this.el);
+      try { this.stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment', width:{ideal:2560}, height:{ideal:1440}}}); }
+      catch { const s = $('#cs', this.el); if (s) s.innerHTML = '<span class="note" style="display:block">The camera is blocked. In Chrome, open the site settings for this app and allow the camera, or choose a photo from the gallery.</span>'; return; }
+      if (this.done) return this.close(); v.srcObject = this.stream; await v.play().catch(() => {});
+      const t = this.stream.getVideoTracks()[0]; if (t.getCapabilities?.().focusMode?.includes('continuous')) t.applyConstraints({advanced:[{focusMode:'continuous'}]}).catch(() => {}); },
+    async shoot() {
+      const v = $('video', this.el), t = this.stream?.getVideoTracks()[0]; if (!t || !v.videoWidth) return null;
+      const frame = await toCanvas(v); if (pic) return frame; // a full-size still is sharper for small print; the live picture is the backup
+      try { const b = await Promise.race([new ImageCapture(t).takePhoto(), new Promise((_, no) => setTimeout(no, 5000))]), c = await toCanvas(b); return c.width*c.height > frame.width*frame.height ? c : frame; } catch { return frame; } },
+    close() { this.done = true; this.stream?.getTracks().forEach(t => t.stop()); }};
+}
+// If Android still closes the app while you are adding a product, what you had filled in comes back.
+document.addEventListener('visibilitychange', () => {
+  const l = document.hidden && db && stack.find(x => x.kind === 'editor'); if (!l || l.opts.pick) return;
+  put('kv', {id:'draft', t:Date.now(), d:l.d, opts:{meal:l.opts.meal, log:l.opts.log}}).catch(() => {});
+});
+function restoreDraft() {
+  const r = S.kv.draft; if (!r) return; del('kv', 'draft'); if (Date.now()-r.t > 18e5) return;
+  const d = r.d; if (!d.name && !d.pic && !d.photo && !Object.values(d.v).some(Boolean)) return;
+  const l = editor(d.id ? S.foods[d.id] : null, r.opts); Object.assign(l.d, d); push(l); toast('Picked up where you left off');
+}
 function cropLayer(src, target) {
   return {kind:'crop', title:'Fit the box around the table', src, r:[.06,.06,.94,.94],
     view() { return `<div class="crop"><div class="shade"><i></i></div><div class="box"></div>${[0,1,2,3].map(i => `<div class="h" data-h="${i}"></div>`).join('')}</div><p class="small" style="text-align:center">Drag the corners so only the nutrition table is inside, with the text upright.</p><div class="two"><button class="btn alt" data-a="rotate">Rotate</button><button class="btn" data-a="read">Read label</button></div>`; },
@@ -421,7 +456,7 @@ document.addEventListener('error', e => { const t = e.target; if (t.tagName === 
 const ctxOf = () => { const l = cur(); return l && l.kind === 'add' ? {meal:l.meal, pick:l.pick} : {}; };
 const A = {
   back: () => history.back(),
-  tab: d => { tab = d.t; if (tab === 'today') day = shownToday; ringWas = null; render(); scrollTo(0, 0); },
+  tab: d => { tab = d.t; if (tab === 'today' || tab === 'cook') day = shownToday; ringWas = null; render(); scrollTo(0, 0); },
   day: d => { const n = dadd(day, +d.n); if (n <= shownToday) { day = n; render(); } },
   goDay: d => { day = d.d; tab = 'today'; render(); scrollTo(0, 0); },
   add: d => openAdd(d.m),
@@ -449,6 +484,11 @@ const A = {
   newFood: () => push(editor(null, {...ctxOf(), log:!!cur()})), editFood: d => push(editor(S.foods[d.id])),
   newPhoto: () => { const l = editor(null, {...ctxOf(), log:!!cur()}); push(l); askPhoto(l); }, photo: () => askPhoto(cur()), photoGal: () => askPhoto(cur(), false, true), pic: () => askPhoto(cur(), true), picGal: () => askPhoto(cur(), true, true),
   barcode: () => push(barcodeLayer(ctxOf())), typedCode: () => { const c = $('#bc').value.replace(/\D/g, ''); c.length > 5 ? foundCode(c, cur()) : toast('Type the full number under the barcode.'); },
+  snap: async (d, b) => { const l = cur(); if (l.busy) return; l.busy = true; b.disabled = true; const c = await l.shoot().catch(() => null); if (cur() !== l) return; if (!c) { l.busy = false; b.disabled = false; return toast('The camera is still starting. Try again.'); }
+    if (l.pic) { setPic(l.target, c); history.back(); } else replace(cropLayer(c, l.target)); },
+  camGallery: () => { const l = cur(); history.back(); pickFile(l.target, l.pic); },
+  gImages: () => window.open('https://www.google.com/search?udm=2&q=' + encodeURIComponent(fullName(cur().d)), '_blank', 'noopener'),
+  pastePic: async () => { const l = cur(); try { for (const it of await navigator.clipboard.read()) { const t = it.types.find(x => x.startsWith('image/')); if (t) { setPic(l, await toCanvas(await it.getType(t))); return redraw(); } } toast('Copy a picture first, then tap Paste picture.'); } catch { toast('No picture could be pasted. Save it to your gallery and choose it there.'); } },
   rotate: () => cur().rotate(),
   read: async (d, b) => {
     const l = cur(), t = l.target, c = l.cut(); b.disabled = true; b.textContent = 'Reading…';
@@ -472,7 +512,7 @@ const A = {
     const f = {id:d.id || uid(), name:d.name.trim(), brand:(d.brand || '').trim(), barcode:(d.barcode || '').replace(/\D/g, ''), per:d.per, serving:d.serving, photo:d.photo, pic:d.pic, img:d.img, src:d.src, measures:d.measures.map(([a, g]) => [String(a).trim(), num(g)]).filter(x => x[0] && x[1]), n:d.basis === 'serving' ? scale(n, 100/d.serving) : n, t:Date.now()};
     await put('foods', f);
     if (!f.pic && f.img) storePic(f); // saved before the search finished: add the picture when it arrives
-    else if (!f.pic && !d.noPic) findPics(fullName(f)).then(async p => { const now = S.foods[f.id]; if (p[0]?.sure && now && !picOf(now)) { const g = {...now, img:p[0].img}; await put('foods', g); storePic(g); if (!stack.length) render(); } }).catch(() => {});
+    else if (!f.pic && !d.noPic) findPics(fullName(f)).then(async p => { const now = S.foods[f.id]; if (p[0] && now && !picOf(now)) { const g = {...now, img:p[0].img}; await put('foods', g); storePic(g); if (!stack.length) render(); } }).catch(() => {});
     if (l.opts.log) return replace(amountLayer({food:f, meal:l.opts.meal || 'Snacks', pick:l.opts.pick}));
     const u = stack[stack.length-2]; if (u?.kind === 'amount') { const i = stack.indexOf(u), nu = amountLayer({food:f, meal:u.meal, pick:u.pick}); nu.el = u.el; stack[i] = nu; } history.back(); toast('Product saved');
   },
@@ -523,5 +563,5 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) retur
 (async () => {
   history.replaceState({d:0}, '');
   try { db = await openDB(); await loadAll(); } catch { $('#page').innerHTML = '<p class="note">The app could not open its storage. If this is a private tab, open it in a normal one.</p>'; return; }
-  render(); startSW();
+  render(); startSW(); if (profile()) restoreDraft();
 })();

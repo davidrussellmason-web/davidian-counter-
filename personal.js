@@ -18,7 +18,7 @@ function prefsLayer() {
 }
 
 // ----- Calendar -----
-const CAL_TIMES = {prep:'17:00', shop:'14:00', log:'19:30'};
+const CAL_TIMES = {quote:'06:00', prep:'17:00', shop:'14:00', log:'19:30'};
 const calTimes = () => ({...CAL_TIMES, ...(prefs().cal || {})});
 function calEvents() {
   const t = calTimes(), today = dkey(new Date()), out = [], byDay = {};
@@ -26,7 +26,7 @@ function calEvents() {
   for (const d of Object.keys(byDay).sort()) { const l = byDay[d], m = l.reduce((a, p) => a + mins(allRecipes()[p.recipe]), 0); out.push({icon:'🍳', d, time:t.prep, len:Math.max(15, m), title:`Cook: ${l.map(p => allRecipes()[p.recipe].name).join(' + ')}`, note:l.map(p => `${allRecipes()[p.recipe].name}: ${qty(cookPortions(p))} portion${cookPortions(p) > 1 ? 's' : ''} for ${p.meal.toLowerCase()}`).join('\n')}); }
   const {items, days} = shopping(), first = runs().filter(p => !p.cooked && p.dates.at(-1) >= today).map(p => p.cook).sort()[0], sat = prefs().sabbath && dparse(today).getDay() === 6;
   for (const s of [0, 1]) { const l = items.filter(x => x.slot === s); if (!l.length) continue; const d = s ? days[1] : sat ? dadd(today, 1) : first && first > today ? noSat(first) : today; out.push({icon:'🛒', d, time:t.shop, len:45, title:`Buy groceries (${l.length} items)`, note:l.map(x => `${cap(ING[x.k].name)}: ${buyText(x)}`).join('\n')}); }
-  out.sort((a, b) => a.d + a.time < b.d + b.time ? -1 : 1); out.push({icon:'📝', d:today, time:t.log, len:5, title:"Log today's food", note:"Open David's counter", daily:true}); return out;
+  out.sort((a, b) => a.d + a.time < b.d + b.time ? -1 : 1); out.push({icon:'📝', d:today, time:t.log, len:5, title:"Log today's food", note:"Open David's counter", daily:true}); out.push({icon:'🌅', d:dadd(today, 1), time:t.quote, len:5, title:'Your thought for today is ready', note:`Open David's counter: ${location.origin}${location.pathname}`, daily:true}); return out;
 }
 const stamp = (d, time, add = 0) => { const [h, m] = time.split(':').map(Number), x = dparse(d); x.setHours(h, m + add, 0, 0); return `${x.getFullYear()}${pad(x.getMonth()+1)}${pad(x.getDate())}T${pad(x.getHours())}${pad(x.getMinutes())}00`; };
 const gcal = e => `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(e.title)}&dates=${stamp(e.d, e.time)}/${stamp(e.d, e.time, e.len)}&ctz=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone || 'Africa/Johannesburg')}&details=${encodeURIComponent(e.note.slice(0, 900))}${e.daily ? '&recur=RRULE:FREQ%3DDAILY' : ''}`;
@@ -36,7 +36,7 @@ function icsText(ev) {
 }
 function calLayer() {
   return {kind:'cal', title:'Calendar reminders', view() { const ev = calEvents(), t = calTimes(), tm = (k, l) => `<label class="f">${l}<input type="time" data-t="${k}" value="${t[k]}"></label>`;
-    return `<p>Tap <b>Add</b> to open Google Calendar with the reminder filled in, then tap Save there.</p><section class="card stack"><div class="three">${tm('prep', 'Cooking')}${tm('shop', 'Shopping')}${tm('log', 'Logging')}</div></section><div class="card list" style="padding:4px 14px">${ev.map(e => `<div class="item"><span class="tile">${e.icon}</span><span class="grow"><b>${esc(e.title)}</b><span class="small">${e.daily ? 'Every day' : near(e.d)}, ${e.time}</span></span><a class="pill" href="${esc(gcal(e))}" target="_blank" rel="noopener">Add</a></div>`).join('')}</div>${ev.length === 1 ? '<p class="mute">Make a meal plan to get cooking and shopping reminders too.</p>' : ''}<button class="btn alt wide" data-a="calFile">Save all as a calendar file</button><p class="small">The file works with calendar apps that can import .ics files, or on a computer at calendar.google.com. If you remake your plan, delete the old reminders yourself.</p>`; },
+    return `<p>Tap <b>Add</b> to open Google Calendar with the reminder filled in, then tap Save there. To get the morning one at exactly that time, set its notification to “At time of event”.</p><section class="card stack"><div class="two">${tm('quote', 'Morning thought')}${tm('prep', 'Cooking')}${tm('shop', 'Shopping')}${tm('log', 'Logging')}</div></section><div class="card list" style="padding:4px 14px">${ev.map(e => `<div class="item"><span class="tile">${e.icon}</span><span class="grow"><b>${esc(e.title)}</b><span class="small">${e.daily ? 'Every day' : near(e.d)}, ${e.time}</span></span><a class="pill" href="${esc(gcal(e))}" target="_blank" rel="noopener">Add</a></div>`).join('')}</div>${ev.length === 2 ? '<p class="mute">Make a meal plan to get cooking and shopping reminders too.</p>' : ''}<button class="btn alt wide" data-a="calFile">Save all as a calendar file</button><p class="small">The file works with calendar apps that can import .ics files, or on a computer at calendar.google.com. If you remake your plan, delete the old reminders yourself.</p>`; },
     after() { this.el.querySelectorAll('[data-t]').forEach(i => i.onchange = async () => { if (!i.value) return; await savePrefs({cal:{...calTimes(), [i.dataset.t]:i.value}}); redraw(); }); }};
 }
 

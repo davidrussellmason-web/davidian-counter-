@@ -11,7 +11,7 @@ function fromOFF(p) {
   const nu = p.nutriments || {}, code = String(p.code || ''), g = (k, m = 1) => { const v = Number(nu[k + '_100g']); return nu[k + '_100g'] == null || !Number.isFinite(v) || v < 0 ? null : v*m; };
   const kj = g('energy-kj') ?? g('energy'), n = {
     kcal: g('energy-kcal') ?? (kj == null ? null : kj/KJ), protein:g('proteins'), carb:g('carbohydrates'), sugar:g('sugars'), fat:g('fat'), sat:g('saturated-fat'), fibre:g('fiber'), sodium:g('sodium', 1e3) ?? g('salt', 393),
-    iron:g('iron', 1e3), calcium:g('calcium', 1e3), potassium:g('potassium', 1e3), magnesium:g('magnesium', 1e3), zinc:g('zinc', 1e3), vitA:g('vitamin-a', 1e6), vitC:g('vitamin-c', 1e3), vitD:g('vitamin-d', 1e6), b12:g('vitamin-b12', 1e6), folate:g('folates', 1e6) ?? g('vitamin-b9', 1e6)};
+    iron:g('iron', 1e3), calcium:g('calcium', 1e3), potassium:g('potassium', 1e3), magnesium:g('magnesium', 1e3), zinc:g('zinc', 1e3), vitA:g('vitamin-a', 1e6), vitC:g('vitamin-c', 1e3), vitD:g('vitamin-d', 1e6), b12:g('vitamin-b12', 1e6), folate:g('folates', 1e6) ?? g('vitamin-b9', 1e6), vitE:g('vitamin-e', 1e3), b1:g('vitamin-b1', 1e3), b2:g('vitamin-b2', 1e3), b3:g('vitamin-pp', 1e3), b5:g('pantothenic-acid', 1e3), b6:g('vitamin-b6', 1e3), phos:g('phosphorus', 1e3), iodine:g('iodine', 1e6)};
   const calm = t => /[a-z]/.test(t) || t.length < 5 ? t : t[0] + t.slice(1).toLowerCase(); // names in all capitals
   const up = t => t && t[0].toUpperCase() + t.slice(1), name = up(calm(String(p.product_name_en || p.product_name || '').trim().replace(/\s+/g, ' '))), brand = String(Array.isArray(p.brands) ? p.brands[0] || '' : p.brands || '').split(',')[0].replace(/^[a-z]{2}:/, '').trim().replace(/^[a-z' -]+$/, t => t.replace(/(^|[ -])[a-z]/g, c => c.toUpperCase()));
   const ml = p.product_quantity_unit === 'ml' || p.serving_quantity_unit === 'ml' || /\d\s*(ml|cl|l|litres?|ltr)\b/i.test(p.quantity || ''), serving = num(p.serving_quantity);
@@ -64,8 +64,9 @@ async function offSearch(q, onPart) {
 const picCache = new Map();
 const picWords = s => [...new Set(plain(s).map(w => /^(yog|jog)h?urt/.test(w) ? 'yoghurt' : w.length > 3 ? w.replace(/s$/, '') : w).filter(w => !/^\d+(g|kg|ml|l)?$/.test(w) && !/^(the|a|of|and|with|g|kg|ml|l|flavou?r|flavoured|flavored)$/.test(w)))];
 function rankPics(name, products) {
-  const want = picWords(name), seen = new Set();
-  return products.map(p => { const has = picWords(`${p.name} ${p.maker || ''}`), hit = want.filter(w => has.includes(w)).length/want.length; return {img:p.img, name:p.name, sure:hit === 1, s:hit - .02*has.filter(w => !want.includes(w)).length + (p.za || /^60[01]/.test(p.barcode) ? .05 : 0), hit}; })
+  // What the product is (guava, yoghurt) counts for more than who makes it, so another brand's guava beats the same brand's strawberry.
+  const want = picWords(name), seen = new Set(), makers = new Set(products.flatMap(p => picWords(p.maker))), W = w => makers.has(w) ? .4 : 1, all = want.reduce((a, w) => a + W(w), 0);
+  return products.map(p => { const has = picWords(`${p.name} ${p.maker || ''}`), hit = want.reduce((a, w) => a + (has.includes(w) ? W(w) : 0), 0)/all; return {img:p.img, name:p.name, sure:hit > .999, s:hit - .02*has.filter(w => !want.includes(w)).length + (p.za || /^60[01]/.test(p.barcode) ? .05 : 0), hit}; })
     .filter(p => p.img && p.hit >= .5 && !seen.has(p.img) && seen.add(p.img)).sort((a, b) => b.sure-a.sure || b.s-a.s).slice(0, 6);
 }
 function findPics(name) {

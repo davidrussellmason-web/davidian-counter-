@@ -3,10 +3,11 @@ const NUTS = [ // key, name, unit, decimals
   ['kcal','Energy','kcal',0],['protein','Protein','g',1],['carb','Carbs','g',1],['sugar','of which sugar','g',1],
   ['fat','Fat','g',1],['sat','of which saturated','g',1],['fibre','Fibre','g',1],['sodium','Sodium','mg',0],
   ['iron','Iron','mg',1],['calcium','Calcium','mg',0],['potassium','Potassium','mg',0],['magnesium','Magnesium','mg',0],['zinc','Zinc','mg',1],
-  ['vitA','Vitamin A','µg',0],['vitC','Vitamin C','mg',0],['vitD','Vitamin D','µg',1],['b12','Vitamin B12','µg',1],['folate','Folate','µg',0]];
+  ['vitA','Vitamin A','µg',0],['vitC','Vitamin C','mg',0],['vitD','Vitamin D','µg',1],['b12','Vitamin B12','µg',1],['folate','Folate (B9)','µg',0],['vitE','Vitamin E','mg',1],
+  ['b1','Vitamin B1','mg',1],['b2','Vitamin B2','mg',1],['b3','Vitamin B3','mg',1],['b5','Vitamin B5','mg',1],['b6','Vitamin B6','mg',1],['phos','Phosphorus','mg',0],['iodine','Iodine','µg',0]]; // new ones always go last: food rows are stored in this order
 const KEYS = NUTS.map(n => n[0]);
 const NUT = Object.fromEntries(NUTS.map(n => [n[0], {name:n[1], unit:n[2], dec:n[3]}]));
-const MICROS = KEYS.slice(8);
+const VITS = ['vitA','b1','b2','b3','b5','b6','folate','b12','vitC','vitD','vitE'], MINS = ['calcium','iodine','iron','magnesium','phos','potassium','zinc'], MICROS = [...VITS, ...MINS];
 const KJ = 4.184;
 
 const num = s => { const v = parseFloat(String(s ?? '').trim().replace(/\s/g,'').replace(',', '.')); return Number.isFinite(v) && v >= 0 ? v : null; };
@@ -16,7 +17,7 @@ const dparse = k => { const [y,m,d] = k.split('-').map(Number); return new Date(
 const dadd = (k, n) => { const d = dparse(k); d.setDate(d.getDate()+n); return dkey(d); };
 
 const fromRow = (r, common) => ({id:'u'+r[0], name:r[1], alias:r[2], measures:r[3], per:'g', builtin:true, common,
-  n:Object.fromEntries(KEYS.map((k,i) => [k, r[4][i]]))});
+  n:Object.fromEntries(KEYS.map((k,i) => [k, r[4][i] ?? null]))});
 
 // null means "not known" and stays null, so it is never shown as zero.
 const scale = (n, f) => Object.fromEntries(KEYS.map(k => [k, n[k] == null ? null : n[k]*f]));
@@ -52,7 +53,7 @@ function calcTargets(p) {
     potassium: teen ? (m?3000:2300) : m ? 3400 : 2600,
     magnesium: teen ? (m?410:360) : a > 30 ? (m?420:320) : (m?400:310),
     zinc: m ? 11 : teen ? 9 : 8, vitA: m ? 900 : 700, vitC: teen ? (m?75:65) : (m?90:75), vitD: a > 70 ? 20 : 15,
-    b12: 2.4, folate: 400, water: m ? 2000 : 1600
+    b12: 2.4, folate: 400, vitE: 15, b1: m ? 1.2 : teen ? 1 : 1.1, b2: m ? 1.3 : teen ? 1 : 1.1, b3: m ? 16 : 14, b5: 5, b6: a > 50 ? (m?1.7:1.5) : m ? 1.3 : teen ? 1.2 : 1.3, phos: teen ? 1250 : 700, iodine: 150, water: m ? 2000 : 1600
   };
 }
 
@@ -61,7 +62,7 @@ const LABEL = [
   ['sat', /sat[uvn]?r\w*(\s+[ft]at\w*)?/i, /unsat|mono|poly/i], ['sugar', /(total\s+)?sugars?/i, /polyol|alcohol/i], ['fibre', /(d\w{4,7}\s+)?fi[bh]?(re|er)\w?#?/i],
   ['carb', /car[bh]o\w*/i], ['protein', /\bpr[o0]t\w{1,5}/i], ['fat', /\b[ft]ats?\b|\blipids?\b/i, /sat[uvn]?r|trans|mono|poly/i], ['sodium', /\bs[o0]d\w{1,5}|\bnatrium/i],
   ['iron', /\biron\b/i], ['calcium', /calcium/i], ['potassium', /potassium/i], ['magnesium', /magnesium/i], ['zinc', /\bzinc\b/i],
-  ['vitA', /vit(amin|\.)?\s*A\b/i], ['vitC', /vit(amin|\.)?\s*C\b/i], ['vitD', /vit(amin|\.)?\s*D[23]?\b/i], ['b12', /(vit(amin|\.)?\s*)?B\s*[1Il]2\b/i], ['folate', /folate|folic\s*acid/i]];
+  ['vitA', /vit(amin|\.)?\s*A\b/i], ['vitC', /vit(amin|\.)?\s*C\b/i], ['vitD', /vit(amin|\.)?\s*D[23]?\b/i], ['vitE', /vit(amin|\.)?\s*E\b/i], ['b1', /(vit(amin|\.)?\s*)?\bB\s*1\b|thiamine?/i], ['b2', /(vit(amin|\.)?\s*)?\bB\s*2\b|riboflavin/i], ['b3', /(vit(amin|\.)?\s*)?\bB\s*3\b|niacin\w*/i], ['b5', /(vit(amin|\.)?\s*)?\bB\s*5\b|pantothen\w*(\s+acid)?/i], ['b6', /(vit(amin|\.)?\s*)?\bB\s*6\b|pyridoxine?/i], ['phos', /phosphor\w*/i], ['iodine', /\biod(ine|ide)\b/i], ['b12', /(vit(amin|\.)?\s*)?B\s*[1Il]2\b/i], ['folate', /folate|folic\s*acid/i]];
 
 function numbersIn(s) {
   s = s.replace(/\([^)\d]*\)|\([^)]*\)/g, ' ').replace(/(\d)[oO](?=[\d.,\s]|$)/g, '$10').replace(/\b[oO](?=[.,]\d)/g, '0').replace(/(\d)\s*([.,])\s*(?=\d)/g, '$1$2')

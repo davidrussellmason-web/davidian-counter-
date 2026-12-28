@@ -1,8 +1,8 @@
 // Change VERSION whenever any app file changes. That is what makes phones pick up the update.
 // Your food history is NOT stored here, so updating never touches it.
-const VERSION = '1.7.0';
+const VERSION = '1.8.0';
 const APP = 'kosboek-app-' + VERSION, VENDOR = 'kosboek-vendor-1';
-const SHELL = ['./','index.html','style.css','core.js','foods.js','look.js','online.js','recipes.js','planner.js','local.js','personal.js','diet.js','mealdb.js','app.js','manifest.webmanifest','icon-192.png','icon-512.png','vendor/head.woff2','vendor/body.woff2'];
+const SHELL = ['./','index.html','style.css','core.js','foods.js','look.js','online.js','recipes.js','planner.js','local.js','personal.js','diet.js','mealdb.js','cook.js','app.js','manifest.webmanifest','icon-192.png','icon-512.png','vendor/head.woff2','vendor/body.woff2'];
 
 self.addEventListener('install', e => e.waitUntil(
   caches.open(APP).then(c => c.addAll(SHELL.map(u => new Request(u, {cache:'reload'}))))));
