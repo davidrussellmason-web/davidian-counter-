@@ -110,7 +110,7 @@ const tile = (f, xl = '') => `<span class="tile ${xl}">${picOf(f) ? `<img src="$
 function mealBlock(m, es) {
   const k = es.reduce((a, e) => a + (e.n.kcal || 0), 0), [e, t] = MEAL_LOOK[m];
   return `<section class="meal" style="--t:var(--${t})"><div class="top"><span class="e" aria-hidden="true">${e}</span><div class="grow"><h3>${m}</h3><span class="small" style="color:inherit">${es.length ? `${Math.round(k)} kcal` : 'Nothing yet'}</span></div><button class="add" data-a="add" data-m="${m}" aria-label="Add to ${m}">${ic('plus')}</button></div>
-  ${(p => p && !p.eaten.includes(day) ? `<div class="in"><div class="item"><button class="row grow" style="text-align:left" data-a="openRun" data-id="${p.id}"><span class="tile">${esc(allRecipes()[p.recipe].icon)}</span><span class="grow"><b>${esc(allRecipes()[p.recipe].name)}</b><span class="small">Planned, ${Math.round(planN(p).kcal)} kcal</span></span></button><button class="pill" data-a="eatPlan" data-id="${p.id}" data-d="${day}">Ate it</button></div></div>` : '')(planFor(day, m))}
+  ${(p => p && prefs().showPlan && !p.eaten.includes(day) ? `<div class="in"><div class="item"><button class="row grow" style="text-align:left" data-a="openRun" data-id="${p.id}"><span class="tile">${esc(allRecipes()[p.recipe].icon)}</span><span class="grow"><b>${esc(allRecipes()[p.recipe].name)}</b><span class="small">Planned, ${Math.round(planN(p).kcal)} kcal</span></span></button><button class="pill" data-a="eatPlan" data-id="${p.id}" data-d="${day}">Ate it</button></div></div>` : '')(planFor(day, m))}
   ${es.length ? `<div class="in list">${es.map(x => `<button class="item" data-a="editEntry" data-id="${x.id}">${x.mealId ? `<span class="tile">${esc(x.icon || '🍱')}</span>` : tile({name:x.name, pic:picOf(S.foods[x.foodId] || {})})}<span class="grow"><b>${esc(x.name)}</b><span class="small">${esc(x.amount)}</span></span><span class="k">${Math.round(x.n.kcal || 0)}</span></button>`).join('')}${es.length > 1 ? `<button class="txt wide" data-a="saveAsMeal" data-m="${m}">Save as a meal</button>` : ''}</div>` : ''}</section>`;
 }
 
@@ -156,7 +156,7 @@ function profileForm(p = {}) {
   return `<div class="two">${F('Age','p-age',p.age)}<label class="f">Sex<select id="p-sex"><option value="">Choose</option><option value="m" ${p.sex === 'm' ? 'selected' : ''}>Male</option><option value="f" ${p.sex === 'f' ? 'selected' : ''}>Female</option></select></label>${F('Weight (kg)','p-weight',p.weight)}${F('Height (cm)','p-height',p.height)}</div>
   <label class="f">Activity<select id="p-activity">${ACTIVITY.map(([v, l]) => `<option value="${v}" ${(p.activity || '1.375') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`;
 }
-const welcome = () => `<header class="hero" style="padding-bottom:30px">${plate({kcal:1500, protein:75, carb:180, fat:53}, 2200, ['🍅','🥑','🍗','🍚','🥕','🍌']).replace(/<text x="150"[^]*?<\/text><text x="150"[^]*?<\/text>/, '<text x="150" y="166" text-anchor="middle" font-size="46">🍽️</text>')}<div style="text-align:center"><h1>Welcome to David's counter</h1><p class="small" style="font-size:16px;margin-top:6px">Fill in your details to work out your daily targets. You can change them later.</p></div></header>${profileForm()}<button class="btn wide" data-a="saveProfile">Start</button><p class="small">Your food log and details stay on this phone. When you search online or scan a new barcode, only that search word or barcode is sent, to Open Food Facts or TheMealDB. When you name a new product, its name is sent to Open Food Facts and Wikimedia Commons to find a picture.</p><button class="txt" data-a="restorePick">Restore from a backup</button>`;
+const welcome = () => `<header class="hero" style="padding-bottom:30px">${plate({kcal:1500, protein:75, carb:180, fat:53}, 2200, ['🍅','🥑','🍗','🍚','🥕','🍌']).replace(/<text x="150"[^]*?<\/text><text x="150"[^]*?<\/text>/, '<text x="150" y="166" text-anchor="middle" font-size="46">🍽️</text>')}<div style="text-align:center"><h1>Welcome to David's counter</h1><p class="small" style="font-size:16px;margin-top:6px">Fill in your details to work out your daily targets. You can change them later.</p></div></header>${profileForm()}<button class="btn wide" data-a="saveProfile">Start</button><p class="small">Your food log and details stay on this phone. When you search online or scan a new barcode, only that search word or barcode is sent, to Open Food Facts or TheMealDB. When you name a new product, its name is sent to Open Food Facts to find a picture.</p><button class="txt" data-a="restorePick">Restore from a backup</button>`;
 function vSettings() {
   const T = targets(), c = calcTargets(profile()), o = S.kv.targets?.v || {}, lb = S.kv.backup?.t;
   return `${head('Settings', 'Your details, targets and backups')}<section class="card stack"><h2>About you</h2>${profileForm(profile())}<button class="btn" data-a="saveProfile">Save details</button></section>
@@ -165,7 +165,7 @@ function vSettings() {
   <button class="btn alt" data-a="editTargets">Change targets</button>
   <details><summary>How these are worked out</summary><p class="small">Calories: Mifflin-St Jeor formula times activity. Macros: 20% protein, 50% carbs, 30% fat. Fibre: 14 g per 1,000 kcal. Vitamins and minerals: US and Canadian recommended intakes (National Academies), with iron raised 1.8 times for vegetarian and vegan diets. Sodium and saturated fat limits: World Health Organization. Water: about 80% of the European (EFSA) total intake, the rest comes from food. These are averages for healthy adults, not medical advice. Pregnancy, breastfeeding and medical conditions change them.</p></details></section>
   <section class="card stack"><h2>Backup</h2><p class="small">Your history, kitchen and plans are only on this phone. Clearing Chrome's site data or uninstalling can delete it, so save a backup now and then.${lb ? ` Last backup: ${new Date(lb).toLocaleDateString('en-ZA', {day:'numeric', month:'long', year:'numeric'})}.` : ''}</p><div class="two"><button class="btn alt" data-a="backup">Save backup</button><button class="btn alt" data-a="restorePick">Restore</button></div><p class="small">Restore also loads a preferences file, which keeps your history.</p></section>
-  <section class="card stack"><h2>App</h2>${installEvt ? `<button class="btn" data-a="install">Install on this phone</button>` : ''}<p>Version <span id="ver">…</span></p><p class="small" id="scan">Checking label scanner…</p><button class="btn alt" data-a="checkUpdate">Check for updates</button><p class="small">General food values: USDA National Nutrient Database (SR28). They describe US foods, so local products can differ a little. It has no iodine, so iodine comes from a US National Institutes of Health table and covers only a few foods, like milk, eggs, cheddar and iodised salt. Vitamin E is missing for some foods too. Carbs exclude fibre, as on South African labels.</p><p class="small">Online products: <a href="https://world.openfoodfacts.org" target="_blank" rel="noopener" style="color:var(--link)">Open Food Facts</a>, made by volunteers and shared under the Open Database License. Only your search word, barcode or a new product's name is sent. Some pictures come from <a href="https://commons.wikimedia.org" target="_blank" rel="noopener" style="color:var(--link)">Wikimedia Commons</a>.</p><p class="small">Online recipes: <a href="https://www.themealdb.com" target="_blank" rel="noopener" style="color:var(--link)">TheMealDB</a>.</p></section>`;
+  <section class="card stack"><h2>App</h2>${installEvt ? `<button class="btn" data-a="install">Install on this phone</button>` : ''}<p>Version <span id="ver">…</span></p><p class="small" id="scan">Checking label scanner…</p><button class="btn alt" data-a="checkUpdate">Check for updates</button><p class="small">General food values: USDA National Nutrient Database (SR28). They describe US foods, so local products can differ a little. It has no iodine, so iodine comes from a US National Institutes of Health table and covers only a few foods, like milk, eggs, cheddar and iodised salt. Vitamin E is missing for some foods too. Carbs exclude fibre, as on South African labels.</p><p class="small">Online products: <a href="https://world.openfoodfacts.org" target="_blank" rel="noopener" style="color:var(--link)">Open Food Facts</a>, made by volunteers and shared under the Open Database License. Only your search word, barcode or a new product's name is sent.</p><p class="small">Online recipes: <a href="https://www.themealdb.com" target="_blank" rel="noopener" style="color:var(--link)">TheMealDB</a>.</p></section>`;
 }
 async function fillVersion() {
   const c = navigator.serviceWorker?.controller, v = $('#ver');
@@ -278,12 +278,12 @@ function editor(food, opts = {}) {
     async pics() {
       clearTimeout(this.pt); if (!this.el.isConnected) return;
       const name = fullName(d), box = () => $('#pics', this.el); if (!name) return;
-      if (this.pq !== name) { this.pq = name; this.pl = null; if (d.auto) { d.img = ''; d.auto = false; this.showPic(); } if (!picOf(d) && navigator.onLine) box().innerHTML = '<p class="small" role="status">Looking for a picture…</p>'; else if (picOf(d)) { box().innerHTML = ''; return; }
-        const l = await findPics(name).catch(() => []); if (this.pq !== name) return; this.pl = l; if (!picOf(d) && l[0] && !d.noPic) { d.img = l[0].img; d.auto = true; } }
+      if (this.pq !== name) { this.pq = name; this.pl = null; if (d.auto) { d.img = ''; d.auto = false; this.showPic(); } if (!picOf(d) && navigator.onLine) box().innerHTML = '<p class="small" role="status">Looking for a picture…</p>'; else if (picOf(d)) { this.pl = []; return this.showPic(); }
+        const l = await findPics(name).catch(() => []); if (this.pq !== name) return; this.pl = l; if (!picOf(d) && l[0]?.sure && !d.noPic) { d.img = l[0].img; d.auto = true; } }
       else if (box()?.innerHTML) return; // already shown: redrawing now would swallow the tap that left the name box
       if (box() && this.pl) this.showPic(); },
-    showPic() { $('#e-tile', this.el).innerHTML = tile(d, 'xl'); const l = this.pl || [], name = fullName(d), more = `<div class="two" style="margin-top:8px"><button class="btn alt" data-a="gImages">Search Google</button><button class="btn alt" data-a="pastePic">Paste picture</button></div><p class="small" style="margin-top:6px">On Google, hold your finger on a picture, choose Copy image, come back and tap Paste picture.</p>`; if (!name || d.pic) return $('#pics', this.el).innerHTML = '';
-      $('#pics', this.el).innerHTML = (l.length ? `<p class="small">${d.auto ? l[0].sure ? 'Found this picture online. Tap another if it fits better.' : 'No exact match online, so this is the closest. Tap another if it fits better.' : 'Tap a picture to use it.'}</p><div class="pics">${l.map((p, i) => `<button data-a="usePic" data-i="${i}" aria-pressed="${d.img === p.img}" aria-label="${esc(p.name)}"><img src="${esc(p.img)}" alt="" data-e="${icon(d.name)}"></button>`).join('')}</div>` : '<p class="small">No picture found for this name.</p>') + (l[0]?.sure ? '' : more); },
+    showPic() { $('#e-tile', this.el).innerHTML = tile(d, 'xl'); const l = this.pl || [], name = fullName(d), more = `<div class="two" style="margin-top:8px"><button class="btn alt" data-a="gImages">Find on Google</button><button class="btn alt" data-a="pastePic">Paste picture</button></div><p class="small" style="margin-top:6px">On Google, tap the picture you like, hold your finger on it and choose Copy image. When you come back it is added for you. If it isn't, tap Paste picture.</p>`; if (!name) return $('#pics', this.el).innerHTML = ''; if (picOf(d) && !d.auto && !l.length || d.pic) return $('#pics', this.el).innerHTML = '<p class="small">Want a better picture?</p>' + more;
+      $('#pics', this.el).innerHTML = (l.length ? `<p class="small">${d.auto ? 'Found this product online. For a better picture, use Google.' : l[0].sure ? 'Tap a picture to use it.' : 'Your exact product isn\'t in the free database. Google will have it, or tap one of these.'}</p><div class="pics">${l.map((p, i) => `<button data-a="usePic" data-i="${i}" aria-pressed="${d.img === p.img}" aria-label="${esc(p.name)}"><img src="${esc(p.img)}" alt="" data-e="${icon(d.name)}"></button>`).join('')}</div>` : '<p class="small">The free database has no picture for this. Google will have one.</p>') + more; },
     raw() { const n = {}; for (const k of KEYS) n[k] = num(d.v[k]); if (n.kcal != null && d.eu === 'kJ') n.kcal /= KJ; return n; },
     problem() {
       const n = this.raw(), c = energyCheck(n), u = d.eu === 'kJ' ? KJ : 1;
@@ -308,40 +308,69 @@ async function toCanvas(src) {
   const bmp = src instanceof Blob ? await createImageBitmap(src, {imageOrientation:'from-image'}) : src, w = bmp.videoWidth || bmp.width, h = bmp.videoHeight || bmp.height, k = Math.min(1, 3000/Math.max(w, h)), c = document.createElement('canvas');
   if (!w) throw new Error('empty'); c.width = w*k; c.height = h*k; c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height); bmp.close?.(); return c;
 }
-function setPic(l, c) { const m = Math.min(c.width, c.height), o = document.createElement('canvas'); o.width = o.height = 360; o.getContext('2d').drawImage(c, (c.width-m)/2, (c.height-m)/2, m, m, 0, 0, 360, 360); l.d.pic = o.toDataURL('image/jpeg', .8); l.d.auto = false; }
+function setPic(l, c, whole) { const N = 520, m = (whole ? Math.max : Math.min)(c.width, c.height), k = N/m, o = document.createElement('canvas'), x = o.getContext('2d'); o.width = o.height = N; x.imageSmoothingQuality = 'high'; x.fillStyle = '#fff'; x.fillRect(0, 0, N, N); x.drawImage(c, (N-c.width*k)/2, (N-c.height*k)/2, c.width*k, c.height*k); l.d.pic = o.toDataURL('image/jpeg', .86); l.want = false; l.d.auto = false; }
 $('#cam').onchange = async e => {
   const f = e.target.files[0]; if (!f) return;
-  try { const c = await toCanvas(f); if (camPic) { setPic(camFor, c); return redraw(); } push(cropLayer(c, camFor)); }
+  try { const c = await toCanvas(f); if (camPic) { setPic(camFor, c, true); return redraw(); } push(cropLayer(c, camFor)); }
   catch { toast('That file could not be opened as a photo.'); }
 };
+// How sharp a picture is: fine edges compared with its overall contrast. Print that can be read scores well above BLURRY.
+const BLURRY = .0035;
+function sharpness(c) {
+  const k = Math.min(1, 1400/Math.max(c.width, c.height)), o = resized(c, c.width*k, c.height*k), w = o.width, h = o.height, d = o.getContext('2d').getImageData(0, 0, w, h).data, g = new Float32Array(w*h); let m = 0;
+  for (let i = 0; i < g.length; i++) { g[i] = .3*d[i*4] + .59*d[i*4+1] + .11*d[i*4+2]; m += g[i]; } m /= g.length;
+  let e = 0, v = 0; for (let y = 1; y < h-1; y++) for (let x = 1; x < w-1; x++) { const i = y*w+x, l = 4*g[i]-g[i-1]-g[i+1]-g[i-w]-g[i+w]; e += l*l; v += (g[i]-m)**2; }
+  return v ? e/v : 0;
+}
 function cameraLayer(target, pic) {
-  return {kind:'camera', title: pic ? 'Product picture' : 'Photo of the label', target, pic,
-    view: () => `<div class="cam shot ${pic ? 'sq' : ''}"><video playsinline muted></video></div><p class="small" id="cs" style="text-align:center">${pic ? 'Fit the product in the square.' : 'Fill the screen with the nutrition table. Hold still, flat and in good light.'}</p><button class="shutter" data-a="snap" aria-label="Take the photo"></button><button class="txt" data-a="camGallery">Choose from the gallery instead</button>`,
+  return {kind:'camera', title: pic ? 'Product picture' : 'Photo of the label', target, pic, zoom: pic ? 1 : 2,
+    view: () => `<div class="cam shot ${pic ? 'sq' : ''}"><video playsinline muted></video><i class="foc" hidden></i></div><p class="small" id="cs" style="text-align:center">${pic ? 'Fit the product in the square. Tap the picture to focus.' : 'Hold the phone about 20 cm away. If it looks blurry, move back and zoom in. Tap the table to focus.'}</p><div class="chips" id="cz" style="justify-content:center"></div><button class="shutter" data-a="snap" aria-label="Take the photo"></button><div class="two"><button class="btn alt" data-a="camPhone">Phone camera</button><button class="btn alt" data-a="camGallery">Gallery</button></div><p class="small">Photos taken here are not saved to your gallery. The phone camera is the sharpest, but Android sometimes restarts the app after it. What you typed comes back.</p>`,
+    async open(id) {
+      this.stream?.getTracks().forEach(t => t.stop());
+      return this.stream = await navigator.mediaDevices.getUserMedia({video:{...(id ? {deviceId:{exact:id}} : {facingMode:'environment'}), width:{ideal:3840}, height:{ideal:2160}}}); },
     async after() {
       const v = $('video', this.el);
-      try { this.stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment', width:{ideal:2560}, height:{ideal:1440}}}); }
-      catch { const s = $('#cs', this.el); if (s) s.innerHTML = '<span class="note" style="display:block">The camera is blocked. In Chrome, open the site settings for this app and allow the camera, or choose a photo from the gallery.</span>'; return; }
+      try {
+        await this.open(this.lens || prefs().lens).catch(() => this.open());
+        // Phones have several back cameras. The first one is the main one, the only one that is sharp enough for small print.
+        this.backs = (await navigator.mediaDevices.enumerateDevices()).filter(x => x.kind === 'videoinput' && /back|rear|environment/i.test(x.label)).sort((a, b) => a.label.localeCompare(b.label, 'en', {numeric:true}));
+        const now = () => this.stream.getVideoTracks()[0].getSettings().deviceId;
+        if (!this.lens && !prefs().lens && this.backs.length > 1 && now() !== this.backs[0].deviceId) await this.open(this.backs[0].deviceId).catch(() => this.open());
+        this.lens = now();
+      } catch { const s = $('#cs', this.el); if (s) s.innerHTML = '<span class="note" style="display:block">The camera is blocked. In Chrome, open the site settings for this app and allow the camera, or use one of the buttons below.</span>'; return; }
       if (this.done) return this.close(); v.srcObject = this.stream; await v.play().catch(() => {});
-      const t = this.stream.getVideoTracks()[0]; if (t.getCapabilities?.().focusMode?.includes('continuous')) t.applyConstraints({advanced:[{focusMode:'continuous'}]}).catch(() => {}); },
+      const t = this.stream.getVideoTracks()[0], c = this.caps = t.getCapabilities?.() || {};
+      if (c.focusMode?.includes('continuous')) await t.applyConstraints({advanced:[{focusMode:'continuous'}]}).catch(() => {});
+      if (c.zoom) await this.setZoom(this.zoom); this.tools();
+      v.onclick = async e => { const b = v.getBoundingClientRect(), x = (e.clientX-b.left)/b.width, y = (e.clientY-b.top)/b.height, f = $('.foc', this.el); f.style = `left:${x*100}%;top:${y*100}%`; f.hidden = false; clearTimeout(this.ft); this.ft = setTimeout(() => f.hidden = true, 900); await t.applyConstraints({advanced:[{pointsOfInterest:[{x, y}], ...(c.focusMode?.includes('single-shot') ? {focusMode:'single-shot'} : {})}]}).catch(() => {}); }; },
+    async setZoom(z) { const c = this.caps.zoom, t = this.stream.getVideoTracks()[0]; this.zoom = Math.min(c.max, Math.max(c.min, z)); await t.applyConstraints({advanced:[{zoom:this.zoom}]}).catch(() => {}); },
+    tools() { const c = this.caps, b = (a, v, on, l) => `<button data-a="${a}" data-v="${v}" aria-pressed="${on}">${l}</button>`; $('#cz', this.el).innerHTML = (c.zoom?.max >= 1.5 ? [1, 2, 3].filter(z => z <= c.zoom.max && z >= c.zoom.min).map(z => b('camZoom', z, this.zoom === z, z + '×')).join('') : '') + (c.torch ? b('camTorch', 1, !!this.torch, 'Light') : '') + (this.backs?.length > 1 ? b('camLens', 1, false, 'Switch lens') : ''); },
     async shoot() {
       const v = $('video', this.el), t = this.stream?.getVideoTracks()[0]; if (!t || !v.videoWidth) return null;
-      const frame = await toCanvas(v); if (pic) return frame; // a full-size still is sharper for small print; the live picture is the backup
-      try { const b = await Promise.race([new ImageCapture(t).takePhoto(), new Promise((_, no) => setTimeout(no, 5000))]), c = await toCanvas(b); return c.width*c.height > frame.width*frame.height ? c : frame; } catch { return frame; } },
+      let best = null, bs = -1; const add = c => { const s = sharpness(c); if (s > bs) { bs = s; best = c; } };
+      // First choice: a real full-size photo. The camera only gives one if asked for its size. Second: the sharpest of a few moments.
+      try { const ic = new ImageCapture(t), p = await ic.getPhotoCapabilities().catch(() => ({})), o = p.imageWidth?.max ? {imageWidth:Math.min(p.imageWidth.max, 4096), imageHeight:Math.min(p.imageHeight.max, 3072)} : {}, c = await toCanvas(await Promise.race([ic.takePhoto(o), new Promise((_, no) => setTimeout(no, 6000))])); if (c.width*c.height >= v.videoWidth*v.videoHeight*.6) { bs = sharpness(c)*1.4; best = c; } } catch {}
+      for (let i = 0; i < 3; i++) { add(await toCanvas(v)); await new Promise(r => setTimeout(r, 140)); }
+      return best; },
     close() { this.done = true; this.stream?.getTracks().forEach(t => t.stop()); }};
 }
 // If Android still closes the app while you are adding a product, what you had filled in comes back.
 document.addEventListener('visibilitychange', () => {
   const l = document.hidden && db && stack.find(x => x.kind === 'editor'); if (!l || l.opts.pick) return;
-  put('kv', {id:'draft', t:Date.now(), d:l.d, opts:{meal:l.opts.meal, log:l.opts.log}}).catch(() => {});
+  put('kv', {id:'draft', t:Date.now(), d:l.d, want:!!l.want, opts:{meal:l.opts.meal, log:l.opts.log}}).catch(() => {});
 });
 function restoreDraft() {
   const r = S.kv.draft; if (!r) return; del('kv', 'draft'); if (Date.now()-r.t > 18e5) return;
   const d = r.d; if (!d.name && !d.pic && !d.photo && !Object.values(d.v).some(Boolean)) return;
-  const l = editor(d.id ? S.foods[d.id] : null, r.opts); Object.assign(l.d, d); push(l); toast('Picked up where you left off');
+  const l = editor(d.id ? S.foods[d.id] : null, r.opts); Object.assign(l.d, d); l.want = r.want; push(l); toast('Picked up where you left off'); if (l.want) autoPaste();
 }
+// Coming back from Google with a copied picture: use it straight away.
+async function readClipPic() { for (const it of await navigator.clipboard.read()) { const t = it.types.find(x => x.startsWith('image/')); if (t) return toCanvas(await it.getType(t)); } return null; }
+async function autoPaste() { await new Promise(r => setTimeout(r, 400)); const l = cur(); if (l?.kind !== 'editor' || !l.want || document.hidden) return; try { const c = await readClipPic(); if (c && cur() === l && l.want) { setPic(l, c, true); redraw(); toast('Picture added'); } } catch {} }
+document.addEventListener('visibilitychange', () => { if (!document.hidden) autoPaste(); });
 function cropLayer(src, target) {
-  return {kind:'crop', title:'Fit the box around the table', src, r:[.06,.06,.94,.94],
-    view() { return `<div class="crop"><div class="shade"><i></i></div><div class="box"></div>${[0,1,2,3].map(i => `<div class="h" data-h="${i}"></div>`).join('')}</div><p class="small" style="text-align:center">Drag the corners so only the nutrition table is inside, with the text upright.</p><div class="two"><button class="btn alt" data-a="rotate">Rotate</button><button class="btn" data-a="read">Read label</button></div>`; },
+  return {kind:'crop', title:'Fit the box around the table', src, soft:sharpness(src) < BLURRY, r:[.06,.06,.94,.94],
+    view() { return `${this.soft ? '<p class="note">This photo looks blurry, so numbers may be read wrong. Take it again from a little further away.</p>' : ''}<div class="crop"><div class="shade"><i></i></div><div class="box"></div>${[0,1,2,3].map(i => `<div class="h" data-h="${i}"></div>`).join('')}</div><p class="small" style="text-align:center">Drag the corners so only the nutrition table is inside, with the text upright.</p><div class="two"><button class="btn alt" data-a="rotate">Rotate</button><button class="btn" data-a="read">Read label</button></div><button class="txt" data-a="retake">Take the photo again</button>`; },
     after() { const w = $('.crop', this.el); w.prepend(this.src); this.place(); let h = null;
       w.onpointerdown = e => { const t = e.target.closest('[data-h]'); if (t) { h = +t.dataset.h; w.setPointerCapture(e.pointerId); } };
       w.onpointermove = e => { if (h == null) return; const b = this.src.getBoundingClientRect(), x = Math.min(1, Math.max(0, (e.clientX-b.left)/b.width)), y = Math.min(1, Math.max(0, (e.clientY-b.top)/b.height)), r = this.r, g = .08; if (h % 2) r[2] = Math.max(x, r[0]+g); else r[0] = Math.min(x, r[2]-g); if (h > 1) r[3] = Math.max(y, r[1]+g); else r[1] = Math.min(y, r[3]-g); this.place(); };
@@ -448,7 +477,7 @@ async function keep(f) {
 }
 // Keep the picture itself on the phone, so it also shows offline.
 function storePic(f) {
-  if (f.img) fetch(f.img).then(r => r.blob()).then(createImageBitmap).then(async b => { const cur = S.foods[f.id]; if (cur) { await put('foods', {...cur, pic:resized(b, b.width, b.height).toDataURL('image/jpeg', .8)}); if (!stack.length) render(); } }).catch(() => {});
+  if (f.img) fetch(bigPic(f.img)).then(r => r.ok ? r : fetch(f.img)).then(r => r.blob()).then(createImageBitmap).then(async b => { const cur = S.foods[f.id]; if (cur) { await put('foods', {...cur, pic:resized(b, b.width, b.height).toDataURL('image/jpeg', .8)}); if (!stack.length) render(); } }).catch(() => {});
 }
 document.addEventListener('error', e => { const t = e.target; if (t.tagName === 'IMG' && t.dataset.e) t.replaceWith(t.dataset.e); }, true);
 
@@ -486,9 +515,13 @@ const A = {
   barcode: () => push(barcodeLayer(ctxOf())), typedCode: () => { const c = $('#bc').value.replace(/\D/g, ''); c.length > 5 ? foundCode(c, cur()) : toast('Type the full number under the barcode.'); },
   snap: async (d, b) => { const l = cur(); if (l.busy) return; l.busy = true; b.disabled = true; const c = await l.shoot().catch(() => null); if (cur() !== l) return; if (!c) { l.busy = false; b.disabled = false; return toast('The camera is still starting. Try again.'); }
     if (l.pic) { setPic(l.target, c); history.back(); } else replace(cropLayer(c, l.target)); },
+  camPhone: () => { const l = cur(); l.close(); history.back(); setTimeout(() => pickFile(l.target, l.pic, true), 60); },
+  camZoom: async d => { const l = cur(); await l.setZoom(+d.v); l.tools(); }, camTorch: async () => { const l = cur(); l.torch = !l.torch; await l.stream.getVideoTracks()[0].applyConstraints({advanced:[{torch:l.torch}]}).catch(() => {}); l.tools(); },
+  camLens: async () => { const l = cur(), i = l.backs.findIndex(b => b.deviceId === l.lens); l.lens = l.backs[(i+1) % l.backs.length].deviceId; await savePrefs({lens:l.lens}); l.torch = false; await l.after(); },
+  retake: () => { const l = cur(); replace(cameraLayer(l.target)); },
   camGallery: () => { const l = cur(); history.back(); pickFile(l.target, l.pic); },
-  gImages: () => window.open('https://www.google.com/search?udm=2&q=' + encodeURIComponent(fullName(cur().d)), '_blank', 'noopener'),
-  pastePic: async () => { const l = cur(); try { for (const it of await navigator.clipboard.read()) { const t = it.types.find(x => x.startsWith('image/')); if (t) { setPic(l, await toCanvas(await it.getType(t))); return redraw(); } } toast('Copy a picture first, then tap Paste picture.'); } catch { toast('No picture could be pasted. Save it to your gallery and choose it there.'); } },
+  gImages: () => { cur().want = true; window.open('https://www.google.com/search?udm=2&q=' + encodeURIComponent(fullName(cur().d)), '_blank', 'noopener'); },
+  pastePic: async () => { const l = cur(); try { const c = await readClipPic(); if (!c) return toast('Copy a picture first, then tap Paste picture.'); setPic(l, c, true); redraw(); } catch { toast('No picture could be pasted. Save it to your gallery and choose it there.'); } },
   rotate: () => cur().rotate(),
   read: async (d, b) => {
     const l = cur(), t = l.target, c = l.cut(); b.disabled = true; b.textContent = 'Reading…';
@@ -512,7 +545,7 @@ const A = {
     const f = {id:d.id || uid(), name:d.name.trim(), brand:(d.brand || '').trim(), barcode:(d.barcode || '').replace(/\D/g, ''), per:d.per, serving:d.serving, photo:d.photo, pic:d.pic, img:d.img, src:d.src, measures:d.measures.map(([a, g]) => [String(a).trim(), num(g)]).filter(x => x[0] && x[1]), n:d.basis === 'serving' ? scale(n, 100/d.serving) : n, t:Date.now()};
     await put('foods', f);
     if (!f.pic && f.img) storePic(f); // saved before the search finished: add the picture when it arrives
-    else if (!f.pic && !d.noPic) findPics(fullName(f)).then(async p => { const now = S.foods[f.id]; if (p[0] && now && !picOf(now)) { const g = {...now, img:p[0].img}; await put('foods', g); storePic(g); if (!stack.length) render(); } }).catch(() => {});
+    else if (!f.pic && !d.noPic) findPics(fullName(f)).then(async p => { const now = S.foods[f.id]; if (p[0]?.sure && now && !picOf(now)) { const g = {...now, img:p[0].img}; await put('foods', g); storePic(g); if (!stack.length) render(); } }).catch(() => {});
     if (l.opts.log) return replace(amountLayer({food:f, meal:l.opts.meal || 'Snacks', pick:l.opts.pick}));
     const u = stack[stack.length-2]; if (u?.kind === 'amount') { const i = stack.indexOf(u), nu = amountLayer({food:f, meal:u.meal, pick:u.pick}); nu.el = u.el; stack[i] = nu; } history.back(); toast('Product saved');
   },
@@ -563,5 +596,5 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) retur
 (async () => {
   history.replaceState({d:0}, '');
   try { db = await openDB(); await loadAll(); } catch { $('#page').innerHTML = '<p class="note">The app could not open its storage. If this is a private tab, open it in a normal one.</p>'; return; }
-  render(); startSW(); if (profile()) restoreDraft();
+  render(); startSW(); if (profile()) { fixPlan(); restoreDraft(); }
 })();

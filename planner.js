@@ -68,15 +68,17 @@ async function autoPlan(o) {
   const P = prefs(), first = dadd(dkey(new Date()), o.start), days = Array.from({length:o.days}, (_, i) => dadd(first, i)), virt = {}, stock = k => virt[k] ?? stockOf(k), used = {}, made = [], ses = sessionDays(days, P.sessions || 0), cap1 = P.sessMax || 75, load = {};
   let treats = P.treats == null ? 99 : Math.max(1, Math.round(P.treats*o.days/7)); if (P.treats === 0) treats = 0;
   for (const p of runs()) if (!p.cooked && !p.dates.some(d => days.includes(d) && o.meals.includes(p.meal))) for (const [k, g] of allRecipes()[p.recipe].ing) virt[k] = Math.max(0, stock(k) - g*cookPortions(p)/allRecipes()[p.recipe].portions);
+  // Each lunch and supper dish is cooked once per plan. Breakfasts may come back, but not more than two or three times.
+  const times = {}, past = new Set(runs().filter(p => !p.cooked && p.meal !== 'Breakfast').map(p => p.recipe)), spent = (r, meal) => meal === 'Breakfast' || meal === 'Snacks' ? (times[r.id] || 0) >= Math.max(2, Math.ceil(o.days/2.5)) : !!used[r.id];
   // Suppers first, because they fill the cooking sessions.
   for (const meal of ['Supper','Lunch','Breakfast','Snacks'].filter(m => o.meals.includes(m))) {
     const free = days.filter(d => !planFor(d, meal)?.cooked && !entries(d).some(e => e.meal === meal && e.plan)), pool = candidates(meal, o.max); if (!pool.length) continue; let last = null;
     for (let i = 0; i < free.length;) {
       const d = free[i], wk = dparse(d).getDay(), box = meal === 'Lunch' && packed(d); let opts = [];
       for (const r of pool) {
-        if (box && !r.cold) continue; if (r.treat && treats < 1) continue; if (r.treat && P.treats != null && ![5,6,0].includes(wk) && o.days >= 5) continue;
+        if (spent(r, meal)) continue; if (box && !r.cold) continue; if (r.treat && treats < 1) continue; if (r.treat && P.treats != null && ![5,6,0].includes(wk) && o.days >= 5) continue;
         if (meal === 'Breakfast' && P.fastB && mins(r) > 5) continue;
-        let lim = meal === 'Lunch' ? Math.min(maxRun(r, meal), P.lunchRep || 3) : maxRun(r, meal), cook = cookDay(r, meal, d), n = 1, sess = false, bonus = 0;
+        let lim = meal === 'Lunch' ? Math.min(maxRun(r, meal), P.lunchRep || 2) : maxRun(r, meal), cook = cookDay(r, meal, d), n = 1, sess = false, bonus = 0;
         if (ses.length && mins(r) > QUICK) {
           const s = ses.filter(x => meal === 'Supper' ? x <= d : x < d).pop(); if (!s || (s !== d && r.keep === 0)) continue;
           const age = x => Math.round((dparse(x) - dparse(s))/864e5); if (age(d) > r.keep || (load[s] || 0) + mins(r) > cap1) continue;
@@ -84,12 +86,12 @@ async function autoPlan(o) {
           while (n < lim && free[i+n] === dadd(d, n) && age(free[i+n]) <= r.keep && !(meal === 'Supper' ? next && free[i+n] >= next : next && free[i+n] > next) && !(meal === 'Lunch' && packed(free[i+n]) && !r.cold)) n++;
           bonus = 7*(n-1) + 5;
         } else { if (ses.includes(cook) && mins(r) && (load[cook] || 0) + mins(r) > cap1) continue; while (n < lim && free[i+n] === dadd(d, n) && !(meal === 'Lunch' && packed(free[i+n]) && !r.cold)) n++; }
-        opts.push([scoreOf(r, meal, stock, used) - (r.id === last ? 40 : 0) + bonus - 6.5*r.ing.filter(([k]) => stock(k) <= 0).length + Math.random()*9, r, n, cook, sess]);
+        opts.push([scoreOf(r, meal, stock, used) - (r.id === last ? 40 : 0) - (past.has(r.id) ? 22 : 0) + bonus - 6.5*r.ing.filter(([k]) => stock(k) <= 0).length + Math.random()*9, r, n, cook, sess]);
       }
-      if (!opts.length) opts = (box && pool.some(r => r.cold) ? pool.filter(r => r.cold) : pool).filter(r => !r.treat || treats > 0).map(r => [-mins(r) - (used[r.id] || 0)*15 + Math.random()*5, r, 1, cookDay(r, meal, d), false]);
+      if (!opts.length) opts = (box && pool.some(r => r.cold) ? pool.filter(r => r.cold) : pool).filter(r => !r.treat || treats > 0).map(r => [scoreOf(r, meal, stock) - (times[r.id] || 0)*200 - (past.has(r.id) ? 22 : 0) - Math.max(0, mins(r)-QUICK)*.8 + Math.random()*9, r, 1, cookDay(r, meal, d), false]);
       if (!opts.length) { i++; continue; }
       const [, r, n, cook, sess] = opts.sort((a, b) => b[0]-a[0])[0], p = {...mkRun(r, meal, free.slice(i, i+n), o.people), cook};
-      made.push(p); used[r.id] = (used[r.id] || 0)+1; last = r.id; i += n; load[cook] = (load[cook] || 0) + mins(r); if (r.treat) treats--;
+      made.push(p); used[r.id] = (used[r.id] || 0)+1; times[r.id] = (times[r.id] || 0)+n; last = r.id; i += n; load[cook] = (load[cook] || 0) + mins(r); if (r.treat) treats--;
       // Leftovers from a pack you'd have to buy count as stock, so the next recipes use them up and the shopping list stays short.
       for (const [k, g] of r.ing) { if (ING[k].basic) { virt[k] = Infinity; continue; } const need = g*cookPortions(p)/r.portions, h = stock(k); virt[k] = h >= need ? h - need : h + buyG({k, g:need - h}) - need; }
     }
@@ -100,6 +102,16 @@ async function autoPlan(o) {
 // Take days out of the plan, keeping anything already cooked.
 async function clearPlan(days, meals) { for (const p of runs()) { if (p.cooked || !meals.includes(p.meal)) continue; const keep = p.dates.filter(d => !days.includes(d)); if (keep.length === p.dates.length) continue; keep.length ? await put('plan', {...p, dates:keep}) : await del('plan', p.id); } }
 async function setMeal(d, meal, r) { const o = planFor(d, meal); if (o) { const keep = o.dates.filter(x => x !== d); keep.length ? await put('plan', {...o, dates:keep}) : await del('plan', o.id); } if (r) await put('plan', mkRun(r, meal, [d], popt().people)); }
+// When the foods you avoid change, planned meals that no longer suit you are swapped for something else.
+async function fixPlan() {
+  const today = dkey(new Date()), bad = runs().filter(p => !p.cooked && p.dates.some(d => d >= today && !p.eaten.includes(d)) && (!okFood(allRecipes()[p.recipe]) || !fitsDiet(allRecipes()[p.recipe]))); let n = 0;
+  for (const p of bad) for (const d of p.dates.filter(d => d >= today && !p.eaten.includes(d))) {
+    const count = {}; for (const x of runs()) count[x.recipe] = (count[x.recipe] || 0) + x.dates.length;
+    const l = candidates(p.meal, popt().max), box = l.filter(r => r.cold), pool = p.meal === 'Lunch' && packed(d) && box.length ? box : l, r = pool.map(r => [scoreOf(r, p.meal, stockOf) - (count[r.id] || 0)*60 + Math.random()*6, r]).sort((a, b) => b[0]-a[0])[0]?.[1];
+    await setMeal(d, p.meal, r || null); n++;
+  }
+  if (n && !stack.length) render(); if (n) toast(`${n} planned meal${n === 1 ? '' : 's'} swapped to suit your food choices`); return n;
+}
 async function markCooked(p) { if (p.cooked) return; await takeStock(allRecipes()[p.recipe], cookPortions(p)); await put('plan', {...p, cooked:true}); await setRate(p.recipe, {made:rate(p.recipe).made+1}); }
 
 // ----- Shopping -----
@@ -135,11 +147,11 @@ function pvPlan() {
   if (!dates.length) return `<section class="card stack" style="text-align:center;justify-items:center;padding:28px 20px"><span style="font-size:64px;line-height:1">🗓️</span><h2>Plan your meals</h2><p class="mute">${Object.keys(S.pantry).length ? 'Meals are chosen from what you have, what you like and your daily targets.' : 'First answer a few yes or no questions about what is in your kitchen. Then meals are chosen to use it up.'}</p>${Object.keys(S.pantry).length ? '' : '<button class="btn wide" data-a="quiz" data-v="full">Check my kitchen</button>'}<button class="btn ${Object.keys(S.pantry).length ? '' : 'alt'} wide" data-a="planSetup">Make a plan</button></section>`;
   const cook = rs.filter(p => !p.cooked && mins(allRecipes()[p.recipe]) > 0 && p.dates[p.dates.length-1] >= today && allRecipes()[p.recipe].keep > 0).sort((a, b) => a.cook < b.cook ? -1 : 1), days = [...new Set(cook.map(p => p.cook < today ? today : p.cook))];
   const off = rs.filter(p => !p.cooked && p.dates.at(-1) >= today && !fitsDiet(allRecipes()[p.recipe]));
-  return `${off.length ? `<p class="note">${off.length} planned meal${off.length === 1 ? ' doesn\'t' : 's don\'t'} fit your diet: ${off.map(p => esc(allRecipes()[p.recipe].name)).join(', ')}. Swap ${off.length === 1 ? 'it' : 'them'} or remake the plan.</p>` : ''}<div class="two"><button class="btn alt" data-a="planSetup">Remake the plan</button><button class="btn alt" data-a="calOpen">Calendar reminders</button></div>
+  return `${off.length ? `<p class="note">${off.length} planned meal${off.length === 1 ? ' doesn\'t' : 's don\'t'} fit your diet: ${off.map(p => esc(allRecipes()[p.recipe].name)).join(', ')}. Swap ${off.length === 1 ? 'it' : 'them'} or remake the plan.</p>` : ''}<div class="two"><button class="btn alt" data-a="planSetup">Remake the plan</button><button class="btn alt" data-a="calOpen">Calendar reminders</button></div><div class="card row sp"><span>Show planned meals on Today</span><button class="pill" data-a="showPlan" aria-pressed="${!!prefs().showPlan}">${prefs().showPlan ? 'On' : 'Off'}</button></div>
   ${cook.length ? `<section class="card stack"><h2>Prep schedule</h2>${days.map(d => { const c = cook.filter(p => (p.cook < today ? today : p.cook) === d); return `<div><div class="row sp"><h3>${near(d)}</h3><span class="small">about ${c.reduce((a, p) => a + mins(allRecipes()[p.recipe]), 0)} min</span></div><div class="list">${c.map(p => { const r = allRecipes()[p.recipe]; return `<div class="item"><button class="row grow" style="text-align:left" data-a="openRun" data-id="${p.id}">${rtile(r)}<span class="grow"><b>${esc(r.name)}</b><span class="small">${qty(cookPortions(p))} portion${cookPortions(p) > 1 ? 's' : ''} for ${p.meal.toLowerCase()}${p.dates.length > 1 ? `, ${p.dates.map(x => dparse(x).toLocaleDateString('en-ZA', {weekday:'short'})).join(', ')}` : ` on ${dparse(p.dates[0]).toLocaleDateString('en-ZA', {weekday:'long'})}`}</span></span></button><button class="pill" data-a="cookedRun" data-id="${p.id}">Cooked</button></div>`; }).join('')}</div></div>`; }).join('')}</section>` : ''}
   ${dates.map(d => { const ps = MEALS.map(m => [m, planFor(d, m)]), k = ps.reduce((a, [, p]) => a + (p ? planN(p).kcal : 0), 0), pr = ps.reduce((a, [, p]) => a + (p ? planN(p).protein : 0), 0); return `<section class="card"><div class="row sp"><h2>${near(d)}</h2><span class="small">${Math.round(k).toLocaleString('en-ZA')} of ${T.kcal.toLocaleString('en-ZA')} kcal</span></div><div style="margin:8px 0 4px">${bar(k, T.kcal, 'orange', 'Planned calories')}</div><span class="small">${Math.round(pr)} of ${T.protein} g protein planned</span>
     <div class="list">${ps.filter(x => x[1]).map(([m, p]) => { const r = allRecipes()[p.recipe], done = p.eaten.includes(d); return `<div class="item"><button class="row grow" style="text-align:left" data-a="openRun" data-id="${p.id}">${rtile(r)}<span class="grow"><b>${esc(r.name)}</b><span class="small">${m}, ${qty(p.mult)} portion${p.mult > 1 ? 's' : ''}, ${Math.round(planN(p).kcal)} kcal</span></span></button>${done ? '<span class="small">Eaten</span>' : `<button class="ic" data-a="swap" data-d="${d}" data-m="${m}" aria-label="Swap ${m}">${ic('swap')}</button>${d <= today ? `<button class="pill" data-a="eatPlan" data-id="${p.id}" data-d="${d}">Ate it</button>` : ''}`}</div>`; }).join('')}</div>
-    ${ps.some(x => !x[1]) ? `<div class="row" style="flex-wrap:wrap;gap:4px 14px">${ps.filter(x => !x[1]).map(([m]) => `<button class="txt" data-a="swap" data-d="${d}" data-m="${m}">+ ${m}</button>`).join('')}</div>` : ''}</section>`; }).join('')}`;
+    ${ps.some(x => !x[1]) ? `<div class="row" style="flex-wrap:wrap;gap:4px 14px">${ps.filter(x => !x[1]).map(([m]) => `<button class="txt" data-a="swap" data-d="${d}" data-m="${m}">+ ${m}</button>`).join('')}</div>` : ''}</section>`; }).join('')}${rs.some(p => !p.cooked) ? '<button class="txt del" data-a="dropPlan">Clear the plan</button>' : ''}`;
 }
 function shopTitle(first, today) {
   const sat = prefs().sabbath && dparse(today).getDay() === 6, by = first && first > today ? noSat(first) : today;
@@ -226,9 +238,11 @@ const PLAN_ACTIONS = {
   qOwn: async () => { const l = cur(), k = l.list[l.i][1], v = num($('#q-amt', l.el).value); if (!v) return toast('Enter an amount.'); await setStock(k, v*(ING[k].unit === 'ml' ? 1 : ING[k].gu)); quizNext(l); },
   qBack: () => { const l = cur(); if (l.step === 'how') l.step = 'have'; else l.i = Math.max(0, l.i-1); draw(l); }, qStop: () => { const l = cur(); l.i = l.list.length; draw(l); }, quizDone: d => { if (d.v === 'recipes') { tab = 'cook'; cq = ''; rfilter = 'All'; rhave = true; } else { tab = 'plan'; ptab = d.v; } closeTo(0); },
   tool: async d => { await savePrefs({tools:{...prefs().tools, [d.id]:prefs().tools[d.id] === false}}); render(); },
-  avoid: () => push({kind:'avoid', title:'Foods to avoid', view: () => `<p class="note">If you have an allergy, still check every label. This only filters the main ingredients.</p>${PLACES.map(p => `<section class="stack"><h2>${p}</h2><div class="chips">${Object.values(ING).filter(i => i.place === p).map(i => `<button data-a="avoidT" data-id="${i.key}" aria-pressed="${prefs().avoid.includes(i.key)}">${i.icon} ${cap(i.name)}</button>`).join('')}</div></section>`).join('')}`}),
+  avoid: () => push({kind:'avoid', close:() => setTimeout(fixPlan, 250), title:'Foods to avoid', view: () => `<p class="note">If you have an allergy, still check every label. This only filters the main ingredients.</p>${PLACES.map(p => `<section class="stack"><h2>${p}</h2><div class="chips">${Object.values(ING).filter(i => i.place === p).map(i => `<button data-a="avoidT" data-id="${i.key}" aria-pressed="${prefs().avoid.includes(i.key)}">${i.icon} ${cap(i.name)}</button>`).join('')}</div></section>`).join('')}`}),
   avoidT: async d => { const a = prefs().avoid; await savePrefs({avoid:a.includes(d.id) ? a.filter(x => x !== d.id) : [...a, d.id]}); redraw(); },
 
+  showPlan: async () => { const y = scrollY; await savePrefs({showPlan:!prefs().showPlan}); render(); scrollTo(0, y); },
+  dropPlan: async () => { const old = runs().filter(p => !p.cooked); for (const p of old) await del('plan', p.id); render(); scrollTo(0, 0); toast('Plan cleared', 'Undo', async () => { for (const p of old) await put('plan', p); render(); }); },
   planSetup: () => { const o = structuredClone(popt()); push({kind:'setup', title:'Make a plan', o, view() { const c = (k, v, l) => `<button data-a="so" data-k="${k}" data-v="${v}" aria-pressed="${Array.isArray(o[k]) ? o[k].includes(v) : String(o[k]) === String(v)}">${l}</button>`, sect = (h, b) => `<section class="stack"><h2>${h}</h2><div class="chips">${b}</div></section>`;
     return `<section class="stack"><h2>Diet</h2>${dietChips()}</section>` + sect('Which meals?', MEALS.map(m => c('meals', m, `${MEAL_LOOK[m][0]} ${m}`)).join('')) + sect('Starting when?', c('start', 0, 'Today') + c('start', 1, 'Tomorrow') + [2,3,4,5,6].map(n => c('start', n, dparse(dadd(dkey(new Date()), n)).toLocaleDateString('en-ZA', {weekday:'short'}))).join('')) + sect('How many days?', [1,3,5,7].map(n => c('days', n, n)).join('')) + sect('How many people?', [1,2,3,4].map(n => c('people', n, n)).join('')) + sect('Most time per recipe?', [[20,'20 min'],[30,'30 min'],[45,'45 min'],[999,'Any']].map(([v, l]) => c('max', v, l)).join('')) + sect('How many shopping trips?', c('shops', 1, 'One') + c('shops', 2, 'Two, for fresher food')) + `<p class="small">Portions are sized to your calorie target.${prefs().sessions ? ` Cooking is grouped into about ${prefs().sessions} sessions a week of up to ${prefs().sessMax || 75} minutes, with quick meals in between.` : ' Lunches are cooked in batches, usually the evening before.'}</p><button class="btn alt wide" data-a="prefsOpen">My preferences</button><button class="btn wide" data-a="makePlan">Make the plan</button>`; }}); },
   so: d => { const o = cur().o; if (d.k === 'meals') o.meals = o.meals.includes(d.v) ? o.meals.filter(x => x !== d.v) : [...o.meals, d.v]; else o[d.k] = +d.v; redraw(); },

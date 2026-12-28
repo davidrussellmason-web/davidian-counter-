@@ -66,5 +66,5 @@ function dietCard() {
   return `<section class="card stack"><h2>My diet</h2>${dietChips()}<p class="small">${on.length ? `${on.map(d => DIETS[d][2]).join('. ')}. ${n} of your ${Object.keys(allRecipes()).length} recipes fit.` : 'Nothing chosen, so all recipes are used. You can combine Adventist, halal or kosher with another choice.'}</p>${CERT().map(t => `<p class="small">${t}</p>`).join('')}${has('vegan') ? '<p class="small">Plant foods have no vitamin B12 unless it is added, so vegans need fortified foods or a supplement (US National Institutes of Health).</p>' : ''}${has('veg') || has('vegan') ? '<p class="small">Your iron target is 1.8 times higher, because iron from plants is absorbed less well.</p>' : ''}</section>`;
 }
 Object.assign(PLAN_ACTIONS, {
-  diet: async d => { let l = diet(); l = l.includes(d.v) ? l.filter(x => x !== d.v) : [...l.filter(x => !(PLANTS.includes(d.v) && PLANTS.includes(x))), d.v]; await savePrefs({diet:l}); nutCache.clear(); const y = scrollY; redraw(); if (!stack.length) scrollTo(0, y); }
+  diet: async d => { let l = diet(); l = l.includes(d.v) ? l.filter(x => x !== d.v) : [...l.filter(x => !(PLANTS.includes(d.v) && PLANTS.includes(x))), d.v]; await savePrefs({diet:l}); nutCache.clear(); const y = scrollY; if (!stack.length) await fixPlan(); redraw(); if (!stack.length) scrollTo(0, y); }
 });

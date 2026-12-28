@@ -4,17 +4,18 @@ const WD = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 const chip = (a, v, on, l) => `<button data-a="${a}" data-v="${v}" aria-pressed="${on}">${l}</button>`;
 const listText = a => (a || []).join(', ');
 function prefsLayer() {
-  return {kind:'prefs', title:'My preferences', view() { const P = prefs(), sec2 = (h, b, n = '') => `<section class="card stack"><h2>${h}</h2>${b}${n ? `<p class="small">${n}</p>` : ''}</section>`;
+  return {kind:'prefs', close() { this.flush?.(); setTimeout(fixPlan, 250); }, title:'My preferences', view() { const P = prefs(), sec2 = (h, b, n = '') => `<section class="card stack"><h2>${h}</h2>${b}${n ? `<p class="small">${n}</p>` : ''}</section>`;
     return dietCard() + sec2('Food I love', `<input type="text" id="pf-loves" value="${esc(listText(P.loves))}" placeholder="tacos, pasta, curry" aria-label="Food I love">`, 'Separate with commas. These are suggested more often.')
     + sec2('Food I dislike', `<input type="text" id="pf-dislikes" value="${esc(listText(P.dislikes))}" placeholder="brussels sprouts" aria-label="Food I dislike">`, 'Never suggested, as an ingredient or a dish.')
     + sec2('Packed lunch days', `<div class="chips">${[1,2,3,4,5].map(d => chip('pfPack', d, (P.packDays || []).includes(d), WD[d])).join('')}</div>`, 'On these days, lunch is always something you can eat cold. Leave them all off during holidays.')
-    + sec2('Same lunch in a row', `<div class="chips">${[1,2,3].map(n => chip('pfRep', n, (P.lunchRep || 3) === n, `${n} day${n > 1 ? 's' : ''}`)).join('')}</div>`)
+    + sec2('Same lunch in a row', `<div class="chips">${[1,2,3].map(n => chip('pfRep', n, (P.lunchRep || 2) === n, `${n} day${n > 1 ? 's' : ''}`)).join('')}</div>`)
     + sec2('Cooking sessions a week', `<div class="chips">${[[0,'Any day'],[2,'2'],[3,'3'],[4,'4']].map(([n, l]) => chip('pfSes', n, (P.sessions || 0) === n, l)).join('')}</div><label class="f">Longest session (minutes)<input type="text" inputmode="numeric" id="pf-max" value="${P.sessMax || 75}"></label>`, 'Several meals are cooked together. In between, you only get meals that take 15 minutes or less.')
     + sec2('Quick breakfasts', `<div class="chips">${chip('pfFast', 1, !!P.fastB, '5 minutes or less')}</div>`)
     + sec2('Treat meals a week', `<div class="chips">${[0,1,2].map(n => chip('pfTreat', n, P.treats === n, n)).join('')}${chip('pfTreat', '', P.treats == null, 'No limit')}</div>`, 'Richer meals like burgers, kept for Friday to Sunday in longer plans.')
     + sec2('Spice', `<div class="chips">${['mild','medium','hot'].map(v => chip('pfSpice', v, P.spice === v, cap(v))).join('')}</div>`, 'Warns you about online recipes that may be too hot.')
+    + sec2('Planned meals', `<div class="chips">${chip('showPlanP', 1, !!P.showPlan, 'Show on Today')}</div>`, 'When this is off, your plan stays in the Plan tab only.')
     + sec2('Sabbath', `<div class="chips">${chip('pfSab', 1, !!P.sabbath, 'No shopping on Saturday')}</div>`, 'Shopping is moved to Friday before sunset.'); },
-    after() { const save = (id, k, f) => { const i = $(id, this.el); i.onchange = () => savePrefs({[k]:f(i.value)}); }, split = v => v.split(/[,\n]/).map(x => x.trim()).filter(Boolean); save('#pf-loves', 'loves', split); save('#pf-dislikes', 'dislikes', split); save('#pf-max', 'sessMax', v => Math.min(240, Math.max(20, num(v) || 75))); }};
+    after() { const jobs = []; this.flush = () => jobs.forEach(j => j()); const save = (id, k, f) => { const i = $(id, this.el); let was = i.value, t; const go = () => { clearTimeout(t); if (i.value !== was) { was = i.value; savePrefs({[k]:f(i.value)}); } }; jobs.push(go); i.onchange = go; i.oninput = () => { clearTimeout(t); t = setTimeout(go, 500); }; }, split = v => v.split(/[,\n]/).map(x => x.trim()).filter(Boolean); save('#pf-loves', 'loves', split); save('#pf-dislikes', 'dislikes', split); save('#pf-max', 'sessMax', v => Math.min(240, Math.max(20, num(v) || 75))); }};
 }
 
 // ----- Calendar -----
@@ -68,7 +69,7 @@ function repeatCard(es) {
   return `<section class="card stack"><h2>Same as usual?</h2>${n.length ? `<button class="btn wide" data-a="repeatDay" data-v="normal">Log my normal day, ${k(n)} kcal</button>` : ''}${y.length ? `<button class="btn alt wide" data-a="repeatDay" data-v="yesterday">Copy the day before, ${k(y)} kcal</button>` : ''}</section>`;
 }
 Object.assign(PLAN_ACTIONS, {
-  prefsOpen: () => push(prefsLayer()), calOpen: () => push(calLayer()),
+  showPlanP: async () => { await savePrefs({showPlan:!prefs().showPlan}); redraw(); }, prefsOpen: () => push(prefsLayer()), calOpen: () => push(calLayer()),
   pfPack: async d => { const l = prefs().packDays || [], v = +d.v; await savePrefs({packDays:l.includes(v) ? l.filter(x => x !== v) : [...l, v].sort()}); redraw(); },
   pfRep: async d => { await savePrefs({lunchRep:+d.v}); redraw(); }, pfSes: async d => { await savePrefs({sessions:+d.v}); redraw(); }, pfFast: async () => { await savePrefs({fastB:!prefs().fastB}); redraw(); },
   pfTreat: async d => { await savePrefs({treats:d.v === '' ? null : +d.v}); redraw(); }, pfSpice: async d => { await savePrefs({spice:prefs().spice === d.v ? null : d.v}); redraw(); }, pfSab: async () => { await savePrefs({sabbath:!prefs().sabbath}); redraw(); },

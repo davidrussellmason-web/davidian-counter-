@@ -63,10 +63,11 @@ async function offSearch(q, onPart) {
 // Looks for a photo of the named product. A picture is "sure" only when every word of the name matches (brand, flavour, type).
 const picCache = new Map();
 const picWords = s => [...new Set(plain(s).map(w => /^(yog|jog)h?urt/.test(w) ? 'yoghurt' : w.length > 3 ? w.replace(/s$/, '') : w).filter(w => !/^\d+(g|kg|ml|l)?$/.test(w) && !/^(the|a|of|and|with|g|kg|ml|l|flavou?r|flavoured|flavored)$/.test(w)))];
+const bigPic = u => (u || '').replace(/\.200\.jpg$/, '.400.jpg'); // same photo, twice the size
 function rankPics(name, products) {
   // What the product is (guava, yoghurt) counts for more than who makes it, so another brand's guava beats the same brand's strawberry.
   const want = picWords(name), seen = new Set(), makers = new Set(products.flatMap(p => picWords(p.maker))), W = w => makers.has(w) ? .4 : 1, all = want.reduce((a, w) => a + W(w), 0);
-  return products.map(p => { const has = picWords(`${p.name} ${p.maker || ''}`), hit = want.reduce((a, w) => a + (has.includes(w) ? W(w) : 0), 0)/all; return {img:p.img, name:p.name, sure:hit > .999, s:hit - .02*has.filter(w => !want.includes(w)).length + (p.za || /^60[01]/.test(p.barcode) ? .05 : 0), hit}; })
+  return products.map(p => { const has = picWords(`${p.name} ${p.maker || ''}`), hit = want.reduce((a, w) => a + (has.includes(w) ? W(w) : 0), 0)/all; return {img:bigPic(p.img), name:p.name, sure:hit > .999, s:hit - .02*has.filter(w => !want.includes(w)).length + (p.za || /^60[01]/.test(p.barcode) ? .05 : 0), hit}; })
     .filter(p => p.img && p.hit >= .5 && !seen.has(p.img) && seen.add(p.img)).sort((a, b) => b.sure-a.sure || b.s-a.s).slice(0, 6);
 }
 function findPics(name) {
@@ -75,10 +76,8 @@ function findPics(name) {
   const e = encodeURIComponent, F = 'code,product_name,product_name_en,brands,image_front_small_url', ws = key.split(' '), kind = ws.slice(-2).join(' ');
   const off = q => getJSON(`https://search.openfoodfacts.org/search?page_size=24&langs=en&fields=${F}&q=${e(q)}`).then(j => (j.hits || j.products || []).map(fromOFF));
   const za = getJSON(`${OFF}/cgi/search.pl?action=process&json=1&page_size=20&sort_by=unique_scans_n&tagtype_0=countries&tag_contains_0=contains&tag_0=south-africa&app_name=Kosboek&fields=${F}&search_terms=${e(key)}`).then(j => (j.products || []).map(fromOFF).map(f => ({...f, za:true})));
-  // General photos (Wikimedia Commons) of the kind of food, offered as choices only.
-  const wiki = getJSON(`https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrnamespace=6&gsrlimit=8&gsrsearch=${e(kind + ' filetype:bitmap')}&prop=imageinfo&iiprop=url&iiurlwidth=320`).then(j => Object.values(j.query?.pages || {}).sort((a, b) => a.index-b.index).map(p => ({name:p.title.replace(/^File:|\.\w+$/g, ''), img:p.imageinfo?.[0]?.thumburl})).filter(p => /^https:\/\/upload\.wikimedia\.org\//.test(p.img || '') && picWords(kind).every(w => picWords(p.name).includes(w))).slice(0, 3));
-  const job = Promise.allSettled([za, off(key), ws.length > 2 ? off(kind) : Promise.resolve([]), wiki]).then(r => {
+  const job = Promise.allSettled([za, off(key), ws.length > 2 ? off(kind) : Promise.resolve([])]).then(r => {
     const got = r.map(x => x.status === 'fulfilled' ? x.value : []); if (r.some(x => x.status === 'rejected')) picCache.delete(key); // busy: try again next time
-    return [...rankPics(name, got.slice(0, 3).flat()), ...got[3].map(p => ({...p, sure:false, general:true}))].slice(0, 8); });
+    return rankPics(name, got.flat()); });
   picCache.set(key, job); return job;
 }
