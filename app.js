@@ -155,7 +155,7 @@ function profileForm(p = {}) {
   return `<div class="two">${F('Age','p-age',p.age)}<label class="f">Sex<select id="p-sex"><option value="">Choose</option><option value="m" ${p.sex === 'm' ? 'selected' : ''}>Male</option><option value="f" ${p.sex === 'f' ? 'selected' : ''}>Female</option></select></label>${F('Weight (kg)','p-weight',p.weight)}${F('Height (cm)','p-height',p.height)}</div>
   <label class="f">Activity<select id="p-activity">${ACTIVITY.map(([v, l]) => `<option value="${v}" ${(p.activity || '1.375') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`;
 }
-const welcome = () => `<header class="hero" style="padding-bottom:30px">${plate({kcal:1500, protein:75, carb:180, fat:53}, 2200, ['🍅','🥑','🍗','🍚','🥕','🍌']).replace(/<text x="150"[^]*?<\/text><text x="150"[^]*?<\/text>/, '<text x="150" y="166" text-anchor="middle" font-size="46">🍽️</text>')}<div style="text-align:center"><h1>Welcome to David's counter</h1><p class="small" style="font-size:16px;margin-top:6px">Fill in your details to work out your daily targets. You can change them later.</p></div></header>${profileForm()}<button class="btn wide" data-a="saveProfile">Start</button><p class="small">Your food log and details stay on this phone. When you search online or scan a new barcode, only that search word or barcode is sent, to Open Food Facts or TheMealDB.</p><button class="txt" data-a="restorePick">Restore from a backup</button>`;
+const welcome = () => `<header class="hero" style="padding-bottom:30px">${plate({kcal:1500, protein:75, carb:180, fat:53}, 2200, ['🍅','🥑','🍗','🍚','🥕','🍌']).replace(/<text x="150"[^]*?<\/text><text x="150"[^]*?<\/text>/, '<text x="150" y="166" text-anchor="middle" font-size="46">🍽️</text>')}<div style="text-align:center"><h1>Welcome to David's counter</h1><p class="small" style="font-size:16px;margin-top:6px">Fill in your details to work out your daily targets. You can change them later.</p></div></header>${profileForm()}<button class="btn wide" data-a="saveProfile">Start</button><p class="small">Your food log and details stay on this phone. When you search online or scan a new barcode, only that search word or barcode is sent, to Open Food Facts or TheMealDB. When you name a new product, its name is sent to Open Food Facts and Wikimedia Commons to find a picture.</p><button class="txt" data-a="restorePick">Restore from a backup</button>`;
 function vSettings() {
   const T = targets(), c = calcTargets(profile()), o = S.kv.targets?.v || {}, lb = S.kv.backup?.t;
   return `${head('Settings', 'Your details, targets and backups')}<section class="card stack"><h2>About you</h2>${profileForm(profile())}<button class="btn" data-a="saveProfile">Save details</button></section>
@@ -164,7 +164,7 @@ function vSettings() {
   <button class="btn alt" data-a="editTargets">Change targets</button>
   <details><summary>How these are worked out</summary><p class="small">Calories: Mifflin-St Jeor formula times activity. Macros: 20% protein, 50% carbs, 30% fat. Fibre: 14 g per 1,000 kcal. Vitamins and minerals: US and Canadian recommended intakes (National Academies), with iron raised 1.8 times for vegetarian and vegan diets. Sodium and saturated fat limits: World Health Organization. Water: about 80% of the European (EFSA) total intake, the rest comes from food. These are averages for healthy adults, not medical advice. Pregnancy, breastfeeding and medical conditions change them.</p></details></section>
   <section class="card stack"><h2>Backup</h2><p class="small">Your history, kitchen and plans are only on this phone. Clearing Chrome's site data or uninstalling can delete it, so save a backup now and then.${lb ? ` Last backup: ${new Date(lb).toLocaleDateString('en-ZA', {day:'numeric', month:'long', year:'numeric'})}.` : ''}</p><div class="two"><button class="btn alt" data-a="backup">Save backup</button><button class="btn alt" data-a="restorePick">Restore</button></div><p class="small">Restore also loads a preferences file, which keeps your history.</p></section>
-  <section class="card stack"><h2>App</h2>${installEvt ? `<button class="btn" data-a="install">Install on this phone</button>` : ''}<p>Version <span id="ver">…</span></p><p class="small" id="scan">Checking label scanner…</p><button class="btn alt" data-a="checkUpdate">Check for updates</button><p class="small">General food values: USDA National Nutrient Database (SR28). They describe US foods, so local products can differ a little. Carbs exclude fibre, as on South African labels.</p><p class="small">Online products: <a href="https://world.openfoodfacts.org" target="_blank" rel="noopener" style="color:var(--link)">Open Food Facts</a>, made by volunteers and shared under the Open Database License. Only your search word or barcode is sent.</p><p class="small">Online recipes: <a href="https://www.themealdb.com" target="_blank" rel="noopener" style="color:var(--link)">TheMealDB</a>.</p></section>`;
+  <section class="card stack"><h2>App</h2>${installEvt ? `<button class="btn" data-a="install">Install on this phone</button>` : ''}<p>Version <span id="ver">…</span></p><p class="small" id="scan">Checking label scanner…</p><button class="btn alt" data-a="checkUpdate">Check for updates</button><p class="small">General food values: USDA National Nutrient Database (SR28). They describe US foods, so local products can differ a little. Carbs exclude fibre, as on South African labels.</p><p class="small">Online products: <a href="https://world.openfoodfacts.org" target="_blank" rel="noopener" style="color:var(--link)">Open Food Facts</a>, made by volunteers and shared under the Open Database License. Only your search word, barcode or a new product's name is sent. Some pictures come from <a href="https://commons.wikimedia.org" target="_blank" rel="noopener" style="color:var(--link)">Wikimedia Commons</a>.</p><p class="small">Online recipes: <a href="https://www.themealdb.com" target="_blank" rel="noopener" style="color:var(--link)">TheMealDB</a>.</p></section>`;
 }
 async function fillVersion() {
   const c = navigator.serviceWorker?.controller, v = $('#ver');
@@ -258,7 +258,7 @@ function editor(food, opts = {}) {
   return {kind:'editor', title: food ? 'Edit product' : 'New product', d, opts, note:'',
     view() {
       const row = k => `<label for="n-${k}" class="${/^of/.test(NUT[k].name) ? 'in' : ''}">${NUT[k].name}</label><div class="uin"><input type="text" inputmode="decimal" id="n-${k}" data-n="${k}" ${this.scan?.unsure?.includes(k) ? 'class="ck"' : ''} value="${esc(d.v[k])}"><span>${k === 'kcal' ? d.eu : NUT[k].unit}</span></div>`;
-      return `<div class="row" style="gap:16px">${tile(d, 'xl')}<button class="btn alt grow" data-a="pic">${picOf(d) ? 'Change product picture' : 'Add a product picture'}</button></div><button class="btn ${d.photo ? 'alt' : ''} wide" data-a="photo">${ic('cam')}${d.photo ? 'Take another photo' : 'Take a photo of the label'}</button>${this.note}
+      return `<div class="row" style="gap:16px"><span id="e-tile">${tile(d, 'xl')}</span><div class="grow stack" style="gap:8px"><b>Product picture (optional)</b><div class="two"><button class="btn alt" data-a="pic">Camera</button><button class="btn alt" data-a="picGal">Gallery</button></div></div></div><div id="pics"></div><button class="btn ${d.photo ? 'alt' : ''} wide" data-a="photo">${ic('cam')}${d.photo ? 'Take another photo' : 'Take a photo of the label'}</button><button class="txt" data-a="photoGal">Choose a label photo from the gallery</button>${this.note}
       ${d.photo ? `<details ${this.scan ? 'open' : ''}><summary>Label photo</summary><img src="${d.photo}" alt="Label photo" style="width:100%;border-radius:14px"></details>` : ''}
       <label class="f">Name<input type="text" id="e-name" value="${esc(d.name)}" placeholder="For example, strawberry yoghurt"></label><div class="two"><label class="f">Brand (optional)<input type="text" id="e-brand" value="${esc(d.brand)}"></label><label class="f">Barcode (optional)<input type="text" inputmode="numeric" id="e-barcode" value="${esc(d.barcode)}"></label></div>
       <div class="two">${F('Serving size','e-serving',val(d.serving))}<label class="f">Measured in<select id="e-per"><option value="g" ${d.per === 'g' ? 'selected' : ''}>grams (g)</option><option value="ml" ${d.per === 'ml' ? 'selected' : ''}>millilitres (ml)</option></select></label></div>
@@ -269,10 +269,17 @@ function editor(food, opts = {}) {
       <section class="stack"><h2>Household measures</h2><p class="small">Optional. For example, 1 tbsp weighs 15 ${d.per}.</p>${d.measures.map(([l, g], i) => `<div class="row"><input type="text" data-ml="${i}" value="${esc(l)}" placeholder="tbsp, slice, cup" aria-label="Measure name"><input type="text" inputmode="decimal" data-mg="${i}" value="${esc(g ?? '')}" placeholder="${d.per}" aria-label="Weight" style="max-width:90px"><button class="ic" data-a="delMeasure" data-i="${i}" aria-label="Remove measure">${ic('x')}</button></div>`).join('')}<button class="btn alt" data-a="addMeasure">Add a measure</button></section>
       <button class="btn wide" data-a="saveFood">Save product</button>${food ? `<button class="txt del" data-a="delFood" data-id="${food.id}">Delete product</button>` : ''}`; },
     after() {
-      const q = s => $(s, this.el); for (const k of ['name','brand','barcode']) q('#e-'+k).oninput = e => d[k] = e.target.value;
+      const q = s => $(s, this.el); for (const k of ['name','brand']) q('#e-'+k).onchange = () => this.pics(); this.pics(); for (const k of ['name','brand','barcode']) q('#e-'+k).oninput = e => d[k] = e.target.value;
       q('#e-serving').oninput = e => d.serving = num(e.target.value); q('#e-per').onchange = e => { d.per = e.target.value; redraw(); };
       this.el.querySelectorAll('[data-n]').forEach(i => i.oninput = () => { d.v[i.dataset.n] = i.value; i.classList.remove('ck'); if (this.scan?.unsure) this.scan.unsure = this.scan.unsure.filter(k => k !== i.dataset.n); this.check(); });
       this.el.querySelectorAll('[data-ml]').forEach(i => i.oninput = () => d.measures[i.dataset.ml][0] = i.value); this.el.querySelectorAll('[data-mg]').forEach(i => i.oninput = () => d.measures[i.dataset.mg][1] = i.value); this.check(); },
+    // Look up pictures for the typed name. Never replaces a picture you took or chose.
+    async pics() {
+      const name = fullName(d), box = () => $('#pics', this.el); if (!name) return;
+      if (this.pq !== name) { this.pq = name; this.pl = null; if (d.auto) { d.img = ''; d.auto = false; this.showPic(); } if (!picOf(d) && navigator.onLine) box().innerHTML = '<p class="small" role="status">Looking for a picture…</p>'; else if (picOf(d)) { box().innerHTML = ''; return; }
+        const l = await findPics(name).catch(() => []); if (this.pq !== name) return; this.pl = l; if (!picOf(d) && l[0]?.sure && !d.noPic) { d.img = l[0].img; d.auto = true; } }
+      if (box() && this.pl) this.showPic(); },
+    showPic() { $('#e-tile', this.el).innerHTML = tile(d, 'xl'); const l = this.pl || []; $('#pics', this.el).innerHTML = l.length && !d.pic ? `<p class="small">${d.auto ? 'Found this picture online. Tap another if it fits better.' : d.img ? 'Tap a picture to change it.' : 'No exact match online. Tap the closest picture, or take your own.'}</p><div class="pics">${l.map((p, i) => `<button data-a="usePic" data-i="${i}" aria-pressed="${d.img === p.img}" aria-label="${esc(p.name)}"><img src="${esc(p.img)}" alt="" data-e="${icon(d.name)}"></button>`).join('')}</div>` : ''; },
     raw() { const n = {}; for (const k of KEYS) n[k] = num(d.v[k]); if (n.kcal != null && d.eu === 'kJ') n.kcal /= KJ; return n; },
     problem() {
       const n = this.raw(), c = energyCheck(n), u = d.eu === 'kJ' ? KJ : 1;
@@ -282,6 +289,7 @@ function editor(food, opts = {}) {
       if (c && !c.ok) return `These numbers don't quite add up: the protein, carbs and fat come to about ${Math.round(c.est*u)} ${d.eu}, but energy says ${Math.round(n.kcal*u)}. Check for a missed comma.`; },
     check() { const p = this.problem(), c = energyCheck(this.raw()); $('#chk', this.el).innerHTML = p ? `<p class="note">${p}</p>` : c ? '<p class="note ok">Energy matches the protein, carbs and fat.</p>' : ''; }};
 }
+const fullName = d => { const b = (d.brand || '').trim(), n = (d.name || '').trim(); return n && (n.toLowerCase().includes(b.toLowerCase()) ? n : `${b} ${n}`); };
 function applyScan(l, col) {
   const p = l.scan, n = pickColumn(p, col), d = l.d; l.col = col;
   for (const k of KEYS) if (p.rows[k]) d.v[k] = n[k] == null ? '' : val(k === 'kcal' ? Math.round(n[k]*(d.eu === 'kJ' ? KJ : 1)) : n[k]);
@@ -289,10 +297,11 @@ function applyScan(l, col) {
 
 // ---------- Photo: crop, then read ----------
 let camFor, camPic;
-function askPhoto(l, pic) { camFor = l; camPic = pic; const c = $('#cam'); c.value = ''; c.click(); }
+// "capture" opens the phone's camera straight away. Without it, the phone shows the gallery.
+function askPhoto(l, pic, gallery) { camFor = l; camPic = pic; const c = $('#cam'); gallery ? c.removeAttribute('capture') : c.setAttribute('capture', 'environment'); c.value = ''; c.click(); }
 $('#cam').onchange = async e => {
   const f = e.target.files[0]; if (!f) return;
-  try { const bmp = await createImageBitmap(f, {imageOrientation:'from-image'}); const k = Math.min(1, 3000/Math.max(bmp.width, bmp.height)), c = document.createElement('canvas'); c.width = bmp.width*k; c.height = bmp.height*k; c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height); if (camPic) { const m = Math.min(c.width, c.height), o = document.createElement('canvas'); o.width = o.height = 360; o.getContext('2d').drawImage(c, (c.width-m)/2, (c.height-m)/2, m, m, 0, 0, 360, 360); camFor.d.pic = o.toDataURL('image/jpeg', .8); return redraw(); } push(cropLayer(c, camFor)); }
+  try { const bmp = await createImageBitmap(f, {imageOrientation:'from-image'}); const k = Math.min(1, 3000/Math.max(bmp.width, bmp.height)), c = document.createElement('canvas'); c.width = bmp.width*k; c.height = bmp.height*k; c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height); if (camPic) { const m = Math.min(c.width, c.height), o = document.createElement('canvas'); o.width = o.height = 360; o.getContext('2d').drawImage(c, (c.width-m)/2, (c.height-m)/2, m, m, 0, 0, 360, 360); camFor.d.pic = o.toDataURL('image/jpeg', .8); camFor.d.auto = false; return redraw(); } push(cropLayer(c, camFor)); }
   catch { toast('That file could not be opened as a photo.'); }
 };
 function cropLayer(src, target) {
@@ -400,7 +409,10 @@ function mealEditor(m, title) {
 // Online products you use are saved on the phone, picture included, so they work offline from then on.
 async function keep(f) {
   if (f.src !== 'off' || S.foods[f.id] || f.builtin) return;
-  await put('foods', {...f, t:Date.now()});
+  await put('foods', {...f, t:Date.now()}); storePic(f);
+}
+// Keep the picture itself on the phone, so it also shows offline.
+function storePic(f) {
   if (f.img) fetch(f.img).then(r => r.blob()).then(createImageBitmap).then(async b => { const cur = S.foods[f.id]; if (cur) { await put('foods', {...cur, pic:resized(b, b.width, b.height).toDataURL('image/jpeg', .8)}); if (!stack.length) render(); } }).catch(() => {});
 }
 document.addEventListener('error', e => { const t = e.target; if (t.tagName === 'IMG' && t.dataset.e) t.replaceWith(t.dataset.e); }, true);
@@ -435,7 +447,7 @@ const A = {
     const f = foodById(e.foodId); push(amountLayer({food:{per:'g', measures:[], ...(f || {}), builtin:true, name:e.name, brand:'', id:e.foodId, n:scale(e.n, 100/e.g)}, meal:e.meal, entry:e})); },
   delEntry: async d => { const e = S.log[d.id], p = e.plan && S.plan[e.plan]; await del('log', d.id); if (p) await put('plan', {...p, eaten:p.eaten.filter(x => x !== e.date)}); closeTo(0); toast('Entry deleted', 'Undo', async () => { await put('log', e); if (p) await put('plan', p); render(); }); },
   newFood: () => push(editor(null, {...ctxOf(), log:!!cur()})), editFood: d => push(editor(S.foods[d.id])),
-  newPhoto: () => { const l = editor(null, {...ctxOf(), log:!!cur()}); push(l); askPhoto(l); }, photo: () => askPhoto(cur()), pic: () => askPhoto(cur(), true),
+  newPhoto: () => { const l = editor(null, {...ctxOf(), log:!!cur()}); push(l); askPhoto(l); }, photo: () => askPhoto(cur()), photoGal: () => askPhoto(cur(), false, true), pic: () => askPhoto(cur(), true), picGal: () => askPhoto(cur(), true, true),
   barcode: () => push(barcodeLayer(ctxOf())), typedCode: () => { const c = $('#bc').value.replace(/\D/g, ''); c.length > 5 ? foundCode(c, cur()) : toast('Type the full number under the barcode.'); },
   rotate: () => cur().rotate(),
   read: async (d, b) => {
@@ -448,6 +460,7 @@ const A = {
     } catch (e) { console.error(e); t.scan = null; t.note = '<p class="note">The label reader could not start. If this is your first scan, connect to the internet once. You can still type the values from the photo.</p>'; }
     if (cur() === l) history.back();
   },
+  usePic: d => { const l = cur(), p = l.pl[+d.i], off = l.d.img === p.img; l.d.img = off ? '' : p.img; l.d.noPic = off; l.d.auto = false; l.showPic(); },
   column: () => { const l = cur(); applyScan(l, l.col ? 0 : 1); redraw(); },
   basis: d => { cur().d.basis = d.v; redraw(); },
   eu: d => { const x = cur().d; if (x.eu === d.v) return; const v = num(x.v.kcal); if (v != null) x.v.kcal = val(Math.round((d.v === 'kJ' ? v*KJ : v/KJ)*10)/10); x.eu = d.v; redraw(); },
@@ -458,6 +471,8 @@ const A = {
     if (l.problem() && !confirm('Some values look wrong. Save anyway?')) return;
     const f = {id:d.id || uid(), name:d.name.trim(), brand:(d.brand || '').trim(), barcode:(d.barcode || '').replace(/\D/g, ''), per:d.per, serving:d.serving, photo:d.photo, pic:d.pic, img:d.img, src:d.src, measures:d.measures.map(([a, g]) => [String(a).trim(), num(g)]).filter(x => x[0] && x[1]), n:d.basis === 'serving' ? scale(n, 100/d.serving) : n, t:Date.now()};
     await put('foods', f);
+    if (!f.pic && f.img) storePic(f); // saved before the search finished: add the picture when it arrives
+    else if (!f.pic && !d.noPic) findPics(fullName(f)).then(async p => { const now = S.foods[f.id]; if (p[0]?.sure && now && !picOf(now)) { const g = {...now, img:p[0].img}; await put('foods', g); storePic(g); if (!stack.length) render(); } }).catch(() => {});
     if (l.opts.log) return replace(amountLayer({food:f, meal:l.opts.meal || 'Snacks', pick:l.opts.pick}));
     const u = stack[stack.length-2]; if (u?.kind === 'amount') { const i = stack.indexOf(u), nu = amountLayer({food:f, meal:u.meal, pick:u.pick}); nu.el = u.el; stack[i] = nu; } history.back(); toast('Product saved');
   },
